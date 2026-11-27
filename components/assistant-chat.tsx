@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { BookMarked, Info, LoaderCircle, MessageCircleHeart, Send, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { formatArabicDate } from "@/lib/dates";
+import { URGENT_NOTICE } from "@/lib/assistant/safety";
 import { cn } from "@/lib/utils";
 
 export type ChatSources = {
@@ -77,7 +78,20 @@ function Bubble({ m, streaming }: { m: ChatMessage; streaming?: boolean }) {
             {m.sources?.fallback && <TriangleAlert className="h-3.5 w-3.5 text-warning" aria-label="رد احتياطي" />}
           </p>
         )}
-        {mine ? m.content : <RichText text={m.content} />}
+        {mine ? (
+          m.content
+        ) : m.content.startsWith(URGENT_NOTICE) ? (
+          <>
+            {/* إشعار الخطر يضيفه الخادم أولًا؛ يُعرض في صندوق مستقل */}
+            <p role="alert" className="mb-3 flex items-start gap-2 rounded-xl bg-gentle-red-soft p-3 font-medium text-gentle-red-ink">
+              <TriangleAlert className="mt-0.5 h-5 w-5 shrink-0" aria-hidden />
+              {URGENT_NOTICE}
+            </p>
+            <RichText text={m.content.slice(URGENT_NOTICE.length).trimStart()} />
+          </>
+        ) : (
+          <RichText text={m.content} />
+        )}
         {streaming && <span className="ms-1 inline-block h-4 w-1.5 animate-pulse rounded bg-lavender align-middle" aria-hidden />}
         {!mine && m.sources && <Sources s={m.sources} />}
       </div>

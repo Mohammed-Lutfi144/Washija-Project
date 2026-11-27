@@ -31,30 +31,35 @@ export async function POST(request: NextRequest) {
 
   const supabase = await createClient();
   // RLS: لا يعود إلا أطفال ولي الأمر؛ معرّف طفل آخر ← 403
-  let q = supabase.from("students").select("id").order("full_name").limit(1);
+  let q = supabase.from("students").select("id, need_type").order("full_name").limit(1);
   if (student_id) q = q.eq("id", student_id);
   const { data: kids } = await q;
-  const childId = kids?.[0]?.id;
-  if (!childId) return NextResponse.json({ error: "forbidden" }, { status: 403 });
+  const child = kids?.[0];
+  if (!child) return NextResponse.json({ error: "forbidden" }, { status: 403 });
+  const childId: string = child.id;
 
-  const { data: history } = await supabase
-    .from("chat_messages")
-    .select("role, content")
-    .eq("student_id", childId)
-    .eq("parent_id", profile.id)
-    .order("created_at", { ascending: false })
-    .limit(10);
+  // بالتوازي لتقليل زمن أول كلمة: حفظ السؤال، آخر الرسائل، وبناء السياق (مع المعرفة)
+  const [saved, { data: history }, { ctx, logRefs, knowledge }] = await Promise.all([
+    supabase.from("chat_messages").insert({ student_id: childId, parent_id: profile.id, role: "user", content: message }).select("id").single(),
+    supabase
+      .from("chat_messages")
+      .select("id, role, content")
+      .eq("student_id", childId)
+      .eq("parent_id", profile.id)
+      .order("created_at", { ascending: false })
+      .limit(11),
+    buildAssistantContext(supabase, childId, message, child.need_type),
+  ]);
+  if (saved.error) return NextResponse.json({ error: "save_failed" }, { status: 500 });
 
-  const { error: saveErr } = await supabase
-    .from("chat_messages")
-    .insert({ student_id: childId, parent_id: profile.id, role: "user", content: message });
-  if (saveErr) return NextResponse.json({ error: "save_failed" }, { status: 500 });
-
-  const { ctx, logRefs, knowledge } = await buildAssistantContext(supabase, childId, message);
   // Gemini يتوقع محادثة تبدأ بالمستخدم وتتناوب الأدوار: نحذف البداية بـ model وندمج المتتالي
   const turns: ChatTurn[] = [];
   for (const t of [
-    ...(history ?? []).reverse().map((m) => ({ role: m.role === "assistant" ? ("model" as const) : ("user" as const), text: m.content })),
+    ...(history ?? [])
+      .filter((m) => m.id !== saved.data.id)
+      .slice(0, 10)
+      .reverse()
+      .map((m) => ({ role: m.role === "assistant" ? ("model" as const) : ("user" as const), text: m.content })),
     { role: "user" as const, text: message },
   ]) {
     if (!turns.length && t.role === "model") continue;
