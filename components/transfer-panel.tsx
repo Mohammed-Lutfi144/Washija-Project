@@ -6,6 +6,7 @@ import { ArrowLeftRight, LoaderCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Select } from "@/components/ui/input";
+import { countNoun, STUDENTS } from "@/lib/arabic";
 
 /** نقل طلاب المعلم (كلهم أو المختارين) إلى معلم نشط آخر في المدرسة. لا يُحذف معلم عليه طلاب. */
 export function TransferPanel({
@@ -38,7 +39,7 @@ export function TransferPanel({
             const fd = new FormData(e.currentTarget);
             start(async () => {
               const r = await action(fd);
-              setMsg(r.error ? { ok: false, text: r.error } : { ok: true, text: `نُقل ${r.moved} طالب.` });
+              setMsg(r.error ? { ok: false, text: r.error } : { ok: true, text: `نُقل ${countNoun(r.moved ?? 0, STUDENTS)}.` });
               router.refresh();
             });
           }}
@@ -72,7 +73,7 @@ export function TransferPanel({
           </Select>
           <Button type="submit" disabled={pending || !picked.length}>
             {pending && <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden />}
-            نقل {picked.length} طالب
+            نقل {countNoun(picked.length, STUDENTS)}
           </Button>
           {msg && <p role="status" className={msg.ok ? "text-sm text-success-ink" : "text-sm text-gentle-red-ink"}>{msg.text}</p>}
         </form>

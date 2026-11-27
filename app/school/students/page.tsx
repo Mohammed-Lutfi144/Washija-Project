@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Badge } from "@/components/ui/badge";
 import { StatsUnavailable } from "@/components/stats-unavailable";
+import { countNoun, STUDENTS } from "@/lib/arabic";
 import { requireRole } from "@/lib/auth";
 import { formatArabicDate } from "@/lib/dates";
 import { loadStudentsStatus } from "@/lib/school/data";
@@ -38,7 +39,7 @@ export default async function StudentsPage() {
     <div className="space-y-4">
       <div>
         <h1 className="text-2xl font-bold">الطلاب</h1>
-        <p className="text-sm text-muted">{rows.length} طالبًا · الأسماء وحالة المتابعة فقط.</p>
+        <p className="text-sm text-muted">{countNoun(rows.length, STUDENTS)} · الأسماء وحالة المتابعة فقط.</p>
       </div>
       <div className="overflow-x-auto rounded-2xl border border-border bg-surface">
         <table className="w-full min-w-[36rem] text-sm">

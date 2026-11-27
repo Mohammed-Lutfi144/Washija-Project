@@ -34,8 +34,12 @@ const tag = randomUUID().slice(0, 6);
 const temp = {
   users: [] as string[],
   schoolB: "" as string,
+  schoolC: "" as string,
 };
-const pw = { super: generatePassword(), adminB: generatePassword(), teacherB: generatePassword(), off: generatePassword(), probe: generatePassword() };
+const pw = {
+  super: generatePassword(), adminB: generatePassword(), teacherB: generatePassword(), off: generatePassword(), probe: generatePassword(),
+  adminC: generatePassword(), c1: generatePassword(), c2: generatePassword(), c3: generatePassword(),
+};
 
 async function setup() {
   const { data: demoSchool } = await admin.from("schools").select("id").eq("name", "مدرسة العرض").single();
@@ -67,11 +71,26 @@ async function setup() {
     user_metadata: { role: "teacher", full_name: "دخيل" },
   });
   temp.users.push(probe.user!.id);
-  return { superId, teacherB, studentB: st!.id, probeId: probe.user!.id, off };
+  // المدرسة ج: مدير + ثلاثة معلمين (الثالث موقوف) + طالب بسجل — لاختبار النقل والإحصاء
+  const { data: c } = await admin.from("schools").insert({ name: `مدرسة اختبار مؤقتة ج ${tag}`, city: "اختبار" }).select("id").single();
+  temp.schoolC = c!.id;
+  await mk(`tmp.admin.c.${tag}`, "school_admin", temp.schoolC, pw.adminC);
+  const c1 = await mk(`tmp.c1.${tag}`, "teacher", temp.schoolC, pw.c1);
+  const c2 = await mk(`tmp.c2.${tag}`, "teacher", temp.schoolC, pw.c2);
+  const c3 = await mk(`tmp.c3.${tag}`, "teacher", temp.schoolC, pw.c3);
+  await admin.from("profiles").update({ is_active: false }).eq("id", c3);
+  const { data: sc } = await admin.from("students").insert({ teacher_id: c1, full_name: "طالب المدرسة ج", birth_date: "2018-03-03", need_type: "تأخر نطق", health_notes: "سري ج", enrollment_date: "2026-10-01" }).select("id").single();
+  await admin.from("daily_logs").insert({ student_id: sc!.id, teacher_id: c1, learned_today: "نص سري ج", behavior_notes: "نص سري ج" });
+
+  return { superId, teacherB, studentB: st!.id, probeId: probe.user!.id, off, c1, c2, c3, studentC: sc!.id };
 }
 
 async function cleanup() {
   for (const id of temp.users) await admin.auth.admin.deleteUser(id);
+  for (const sid of [temp.schoolC].filter(Boolean)) {
+    await admin.from("audit_log").delete().eq("school_id", sid);
+    await admin.from("schools").delete().eq("id", sid);
+  }
   if (temp.schoolB) {
     await admin.from("audit_log").delete().eq("school_id", temp.schoolB);
     await admin.from("schools").delete().eq("id", temp.schoolB);
@@ -147,6 +166,41 @@ async function main() {
     check("public sign-up account reads nothing", !!probe && n(await probe.from("students").select("id")) === 0 && n(await probe.from("schools").select("id")) === 0);
     const probeInsert = probe ? await probe.from("students").insert({ teacher_id: fx.probeId, full_name: "x", birth_date: "2018-01-01", need_type: "x" }) : null;
     check("public sign-up account cannot create students", !!probeInsert?.error);
+
+    // ---------------- دوال الإحصاء (0006): العزل ----------------
+    const adminC = (await login(usernameToEmail(`tmp.admin.c.${tag}`), pw.adminC))!;
+    const c1 = (await login(usernameToEmail(`tmp.c1.${tag}`), pw.c1))!;
+    type Dash = { students: number; teachers: number } | null;
+    const dash = async (cl: SupabaseClient, t: string | null = null) => (await cl.rpc("school_dashboard", { p_teacher: t })).data as Dash;
+    check("stats: demo admin dashboard = demo school only (5 students)", (await dash(schoolAdmin))?.students === 5);
+    check("stats: school B admin dashboard = 1 student", (await dash(adminB))?.students === 1);
+    check("stats: school C admin dashboard = own counts (1 student, 3 teachers)", (await dash(adminC))?.students === 1 && (await dash(adminC))?.teachers === 3);
+    check("stats: demo admin cannot get a school B teacher's dashboard", (await dash(schoolAdmin, fx.teacherB)) === null);
+    check("stats: demo admin school_teacher_stats(other school teacher) → no rows", n(await schoolAdmin.rpc("school_teacher_stats", { p_teacher: fx.teacherB })) === 0);
+    const statusNames = ((await schoolAdmin.rpc("school_students_status")).data ?? []) as { full_name: string }[];
+    check("stats: demo admin school_students_status has no other-school student", statusNames.length === 5 && !statusNames.some((x) => x.full_name.includes("المدرسة")));
+    const cStatus = ((await adminC.rpc("school_students_status")).data ?? []) as Record<string, unknown>[];
+    check("stats: students_status returns names/status only (no health notes or log text)", cStatus.length === 1 && !JSON.stringify(cStatus).includes("سري"));
+    check("stats: dashboard JSON carries no log text", !JSON.stringify(await dash(adminC)).includes("سري"));
+    check("stats: teacher calling school_dashboard gets nothing", (await dash(teacher)) === null && (await dash(c1)) === null);
+    check("stats: teacher calling school_teacher_stats / students_status gets no rows", n(await teacher.rpc("school_teacher_stats")) === 0 && n(await teacher.rpc("school_students_status")) === 0);
+    check("stats: parent and super admin get nothing", (await dash(parent)) === null && (await dash(sup)) === null);
+    check("school admin still reads no logs directly", n(await adminC.from("daily_logs").select("id")) === 0);
+
+    // ---------------- نقل الطلاب ----------------
+    const tr = (cl: SupabaseClient, from: string, to: string, ids: string[] | null = null) => cl.rpc("transfer_students", { p_from: from, p_to: to, p_students: ids });
+    check("transfer: refused to a suspended teacher", ((await tr(adminC, fx.c1, fx.c3)).error?.message ?? "").includes("target_teacher_unavailable"));
+    check("transfer: refused to a teacher in another school", !!(await tr(adminC, fx.c1, fx.teacherB)).error);
+    check("transfer: another school's admin cannot move school C students", !!(await tr(adminB, fx.c1, fx.c2)).error);
+    check("transfer: a teacher cannot call it", !!(await tr(c1, fx.c1, fx.c2)).error);
+    check("transfer: teacher cannot change teacher_id directly", n(await c1.from("students").update({ teacher_id: fx.c2 }).eq("id", fx.studentC).select("id")) === 0);
+    const moved = await tr(adminC, fx.c1, fx.c2, [fx.studentC]);
+    check("transfer: admin moves the student C1 → C2", moved.data === 1, moved.error?.message ?? "");
+    const c2c = (await login(usernameToEmail(`tmp.c2.${tag}`), pw.c2))!;
+    check("transfer: C2 now sees the student and their history", n(await c2c.from("students").select("id").eq("id", fx.studentC)) === 1 && n(await c2c.from("daily_logs").select("id").eq("student_id", fx.studentC)) === 1);
+    check("transfer: C1 no longer sees the student", n(await c1.from("students").select("id").eq("id", fx.studentC)) === 0);
+    const { data: trAudit } = await admin.from("audit_log").select("meta").eq("school_id", temp.schoolC).eq("action", "students.transfer");
+    check("transfer: audited with a count only", trAudit?.length === 1 && JSON.stringify(trAudit[0].meta) === '{"count":1}');
 
     // ---------------- المعلم الموقوف ----------------
     const off = await login(usernameToEmail(`tmp.off.${tag}`), pw.off);

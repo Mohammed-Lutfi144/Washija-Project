@@ -5,6 +5,7 @@ import { ResponsesDistribution, WeeklyDocumentationChart } from "@/components/ch
 import { SchoolTeachersTable } from "@/components/school-teachers-table";
 import { StatsUnavailable } from "@/components/stats-unavailable";
 import { Card } from "@/components/ui/card";
+import { countNoun, STUDENTS } from "@/lib/arabic";
 import { requireRole } from "@/lib/auth";
 import { loadDashboard, loadStudentsStatus, loadTeacherStats, pct, type StudentStatus, type TeacherStat } from "@/lib/school/data";
 import { createClient } from "@/lib/supabase/server";
@@ -15,16 +16,16 @@ export const metadata: Metadata = { title: "لوحة المدرسة — وَشي
 function attentionItems(teachers: TeacherStat[], students: StudentStatus[]) {
   const items: { key: string; text: string; href: string }[] = [];
   for (const t of teachers) {
-    if (!t.is_active && t.students > 0) items.push({ key: `off-${t.teacher_id}`, text: `${t.full_name} موقوف وعليه ${t.students} طلاب؛ يمكن نقلهم إلى معلم آخر.`, href: `/school/teachers/${t.teacher_id}` });
+    if (!t.is_active && t.students > 0) items.push({ key: `off-${t.teacher_id}`, text: `${t.full_name} موقوف ومعه ${countNoun(t.students, STUDENTS)}؛ يمكن نقلهم إلى معلم آخر.`, href: `/school/teachers/${t.teacher_id}` });
     else if (t.must_change_password) items.push({ key: `new-${t.teacher_id}`, text: `${t.full_name} لم يدخل إلى حسابه بعد؛ ربما يحتاج بيانات الدخول مرة أخرى.`, href: `/school/teachers/${t.teacher_id}` });
     else if (t.students > 0 && t.documentation_rate !== null && t.documentation_rate < 0.6)
       items.push({ key: `doc-${t.teacher_id}`, text: `قد يحتاج ${t.full_name} إلى دعم في التوثيق اليومي (${pct(t.documentation_rate)} خلال أسبوعين).`, href: `/school/teachers/${t.teacher_id}` });
   }
   const quiet = students.filter((s) => s.expected_14 > 0 && s.documented_14 === 0);
   for (const s of quiet.slice(0, 5)) items.push({ key: `st-${s.id}`, text: `لم يُوثَّق يوم ${s.full_name} خلال الأسبوعين الماضيين.`, href: `/school/teachers/${s.teacher_id}` });
-  if (quiet.length > 5) items.push({ key: "st-more", text: `و${quiet.length - 5} طلاب آخرون بلا توثيق حديث.`, href: "/school/students" });
+  if (quiet.length > 5) items.push({ key: "st-more", text: `و${countNoun(quiet.length - 5, STUDENTS)} آخرون بلا توثيق حديث.`, href: "/school/students" });
   const noParent = students.filter((s) => !s.has_guardian);
-  if (noParent.length) items.push({ key: "parents", text: `${noParent.length} طلاب لم ينضم أولياء أمورهم بعد؛ يمكن للمعلم إرسال رابط دعوة.`, href: "/school/students" });
+  if (noParent.length) items.push({ key: "parents", text: noParent.length === 1 ? `ولي أمر ${noParent[0].full_name} لم ينضم بعد؛ يمكن للمعلم إرسال رابط دعوة.` : `${countNoun(noParent.length, STUDENTS)} لم ينضم أولياء أمورهم بعد؛ يمكن للمعلم إرسال رابط دعوة.`, href: "/school/students" });
   return items;
 }
 
