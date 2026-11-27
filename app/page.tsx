@@ -1,7 +1,6 @@
 import Link from "next/link";
 import {
   BookOpenText,
-  CalendarHeart,
   GraduationCap,
   HeartHandshake,
   MessageCircleHeart,
@@ -10,6 +9,7 @@ import {
   TrendingUp,
   Users,
 } from "lucide-react";
+import { DemoButtons } from "@/components/demo-buttons";
 import { Logo } from "@/components/logo";
 import { buttonClasses } from "@/components/ui/button";
 import { Card, CardDescription, CardTitle } from "@/components/ui/card";
@@ -82,19 +82,7 @@ export default function Home() {
               ومساعد مطمئن يجيب عن أسئلتكم.
             </p>
 
-            <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-              <Link href="/login?demo=teacher" className={buttonClasses({ size: "lg" })}>
-                <GraduationCap className="h-5 w-5" aria-hidden />
-                ادخل كمعلم
-              </Link>
-              <Link
-                href="/login?demo=parent"
-                className={buttonClasses({ variant: "secondary", size: "lg" })}
-              >
-                <CalendarHeart className="h-5 w-5" aria-hidden />
-                ادخل كولي أمر
-              </Link>
-            </div>
+            <DemoButtons className="mt-8" />
             <p className="mt-3 text-sm text-muted">
               دخول تجريبي سريع بحسابات عرض وبيانات مستعارة، دون تسجيل.
             </p>
