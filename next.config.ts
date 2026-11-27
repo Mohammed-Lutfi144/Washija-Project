@@ -6,6 +6,10 @@ const nextConfig: NextConfig = {
     agentFeedback: true,
   },
   cacheComponents: true,
+  images: {
+    // الصور المصغّرة لفيديوهات يوتيوب في معاينة النشاط
+    remotePatterns: [{ protocol: "https", hostname: "i.ytimg.com", pathname: "/vi/**" }],
+  },
   partialPrefetching: true,
   turbopack: {
     // جذر المشروع صراحةً حتى لا يلتقط package-lock.json من المجلد الأب.

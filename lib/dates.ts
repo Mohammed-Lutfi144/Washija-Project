@@ -18,3 +18,10 @@ export function ageInYears(birthISO: string, now = new Date()): number {
   if (m < 0 || (m === 0 && now.getUTCDate() < b.getUTCDate())) age--;
   return age;
 }
+
+/** تاريخ قبل n يوم من تاريخ معطى (YYYY-MM-DD)، دالة نقية. */
+export function addDaysISO(iso: string, days: number): string {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}

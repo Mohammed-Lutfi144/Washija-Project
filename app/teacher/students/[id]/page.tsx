@@ -1,0 +1,191 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { CheckCheck, Eye, EyeOff, PenLine, Pencil, PlayCircle, Users } from "lucide-react";
+import { BackLink } from "@/components/back-link";
+import { InviteCodeCard } from "@/components/invite-code-card";
+import { ResponseBadge } from "@/components/response-badge";
+import { buttonClasses } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardTitle } from "@/components/ui/card";
+import { BEHAVIOR_SCALE } from "@/lib/constants";
+import { ageInYears, formatArabicDate, todayISO } from "@/lib/dates";
+import { createClient } from "@/lib/supabase/server";
+
+export const metadata: Metadata = { title: "ملف الطالب — وَشيجة" };
+
+type LogRow = {
+  id: string;
+  log_date: string;
+  learned_today: string;
+  behavior_notes: string;
+  behavior_score: number | null;
+  strengths_today: string | null;
+  home_activities: {
+    title: string;
+    youtube_id: string | null;
+    activity_responses: { status: "done" | "partial" | "not_done"; reasons: string[]; note: string | null } | null;
+  }[];
+  reports: { read_at: string | null } | null;
+};
+
+const banners: Record<string, string> = {
+  new: "أُضيف الطالب. أرسل رمز الدعوة لولي الأمر ليرتبط بحسابه.",
+  saved: "حُفظت التعديلات.",
+  sent: "حُفظ توثيق اليوم وأُرسل التقرير للأهل.",
+};
+
+export default async function StudentPage({ params, searchParams }: PageProps<"/teacher/students/[id]">) {
+  const { id } = await params;
+  const sp = await searchParams;
+  const supabase = await createClient();
+
+  const [{ data: s }, { data: logs }, { data: guardians }] = await Promise.all([
+    supabase.from("students").select("*").eq("id", id).maybeSingle(),
+    supabase
+      .from("daily_logs")
+      .select("id, log_date, learned_today, behavior_notes, behavior_score, strengths_today, home_activities(title, youtube_id, activity_responses(status, reasons, note)), reports(read_at)")
+      .eq("student_id", id)
+      .order("log_date", { ascending: false })
+      .limit(14)
+      .returns<LogRow[]>(),
+    supabase.from("guardian_links").select("relation, profiles(full_name)").eq("student_id", id).returns<{ relation: string | null; profiles: { full_name: string } | null }[]>(),
+  ]);
+  if (!s) notFound();
+
+  const today = todayISO();
+  const documentedToday = logs?.[0]?.log_date === today;
+  const banner = (["new", "saved", "sent"] as const).find((k) => sp[k]);
+
+  const details: [string, string | null][] = [
+    ["نقاط القوة", s.strengths],
+    ["الاهتمامات والمعززات", s.interests],
+    ["مثيرات الانزعاج", s.triggers],
+    ["ملاحظات حسية", s.sensory_notes],
+    ["ملاحظات صحية", s.health_notes],
+  ];
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <BackLink href="/teacher">طلابي</BackLink>
+        {banner && (
+          <p role="status" className="mb-4 flex items-center gap-2 rounded-xl bg-success-soft px-4 py-3 text-sm text-[#3f7d4b]">
+            <CheckCheck className="h-4 w-4 shrink-0" aria-hidden />
+            {banners[banner]}
+          </p>
+        )}
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-bold sm:text-3xl">{s.full_name}</h1>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <Badge tone="primary">{s.need_type}{s.need_level ? ` · ${s.need_level}` : ""}</Badge>
+              <Badge>{ageInYears(s.birth_date)} سنوات</Badge>
+              {s.communication_mode && <Badge tone="sky">التواصل: {s.communication_mode}</Badge>}
+              <Badge>منذ {formatArabicDate(s.enrollment_date, { day: "numeric", month: "long", year: "numeric" })}</Badge>
+            </div>
+          </div>
+          <div className="flex w-full gap-2 sm:w-auto">
+            <Link href={`/teacher/log/${id}`} className={buttonClasses({ className: "flex-1 sm:flex-none" })}>
+              <PenLine className="h-5 w-5" aria-hidden />
+              {documentedToday ? "عدّل توثيق اليوم" : "وثّق اليوم"}
+            </Link>
+            <Link href={`/teacher/students/${id}/edit`} className={buttonClasses({ variant: "secondary" })} aria-label="تعديل الملف">
+              <Pencil className="h-5 w-5" aria-hidden />
+              <span className="hidden sm:inline">تعديل الملف</span>
+            </Link>
+          </div>
+        </div>
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <InviteCodeCard code={s.invite_code} studentName={s.full_name} highlight={!guardians?.length} />
+        <Card>
+          <div className="flex items-center gap-2 text-sm font-medium text-muted">
+            <Users className="h-4 w-4" aria-hidden />
+            أولياء الأمور المرتبطون
+          </div>
+          {guardians?.length ? (
+            <ul className="mt-3 space-y-2">
+              {guardians.map((g, i) => (
+                <li key={i} className="flex items-center justify-between rounded-xl bg-bg px-4 py-3">
+                  <span className="font-medium">{g.profiles?.full_name || "ولي أمر"}</span>
+                  {g.relation && <Badge>{g.relation}</Badge>}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-3 text-muted">لم يرتبط ولي أمر بعد. سيظهر هنا فور إدخاله رمز الدعوة.</p>
+          )}
+        </Card>
+      </div>
+
+      <Card>
+        <CardTitle>الملف</CardTitle>
+        {s.iep_goals?.length ? (
+          <div className="mt-4">
+            <p className="text-sm font-medium text-muted">أهداف الخطة الفردية</p>
+            <ol className="mt-2 list-inside list-decimal space-y-1">
+              {s.iep_goals.map((g: string) => <li key={g}>{g}</li>)}
+            </ol>
+          </div>
+        ) : null}
+        <dl className="mt-4 grid gap-4 sm:grid-cols-2">
+          {details.filter(([, v]) => v).map(([k, v]) => (
+            <div key={k}>
+              <dt className="text-sm font-medium text-muted">{k}</dt>
+              <dd className="mt-1">{v}</dd>
+            </div>
+          ))}
+        </dl>
+      </Card>
+
+      <section>
+        <h2 className="mb-3 text-lg font-semibold">آخر التوثيقات</h2>
+        {logs?.length ? (
+          <ul className="space-y-3">
+            {logs.map((l) => {
+              const a = l.home_activities[0];
+              const r = a?.activity_responses;
+              const scale = BEHAVIOR_SCALE.find((b) => b.value === l.behavior_score);
+              return (
+                <li key={l.id}>
+                  <Card className="p-4 sm:p-5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-medium">{formatArabicDate(l.log_date)}</span>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {scale && <span title={`السلوك: ${scale.label}`} aria-label={`السلوك: ${scale.label}`}>{scale.emoji}</span>}
+                        {l.reports &&
+                          (l.reports.read_at ? (
+                            <Badge tone="sky"><Eye className="h-3.5 w-3.5" aria-hidden />قرأه الأهل</Badge>
+                          ) : (
+                            <Badge><EyeOff className="h-3.5 w-3.5" aria-hidden />لم يُقرأ بعد</Badge>
+                          ))}
+                      </div>
+                    </div>
+                    <p className="mt-2 text-sm"><span className="text-muted">تعلّم: </span>{l.learned_today}</p>
+                    <p className="mt-1 text-sm"><span className="text-muted">السلوك: </span>{l.behavior_notes}</p>
+                    {l.strengths_today && <p className="mt-1 text-sm"><span className="text-accent">★ </span>{l.strengths_today}</p>}
+                    {a && (
+                      <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border pt-3 text-sm">
+                        <span className="font-medium">{a.title}</span>
+                        {a.youtube_id && <PlayCircle className="h-4 w-4 text-gentle-red" aria-label="مع فيديو" />}
+                        <ResponseBadge status={r?.status} />
+                        {r?.reasons?.length ? <span className="text-muted">({r.reasons.join("، ")})</span> : null}
+                        {r?.note && <span className="w-full text-muted">«{r.note}»</span>}
+                      </div>
+                    )}
+                  </Card>
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <Card>
+            <p className="text-muted">لا توثيقات بعد. ابدأ بتوثيق اليوم ليصل أول تقرير للأهل.</p>
+          </Card>
+        )}
+      </section>
+    </div>
+  );
+}
