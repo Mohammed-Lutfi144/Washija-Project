@@ -2,6 +2,7 @@
 
 import { requireRole } from "@/lib/auth";
 import { todayISO } from "@/lib/dates";
+import { runRulesSafely } from "@/lib/patterns/rules";
 import { generateReportForLog } from "@/lib/reports/generate";
 import { createClient } from "@/lib/supabase/server";
 import { fieldErrors, logSchema } from "@/lib/validation";
@@ -78,6 +79,9 @@ export async function saveDailyLog(studentId: string, _: LogFormState, formData:
   } catch {
     return { error: "حُفظ التوثيق لكن تعذّر إرسال التقرير، حاول مرة أخرى." };
   }
+
+  // القواعد الثابتة (تنبيهات المعلم) بعد كل حفظ سجل
+  await runRulesSafely(studentId);
 
   return { ok: true, logId: log.id, source };
 }

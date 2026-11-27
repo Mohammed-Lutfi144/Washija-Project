@@ -2,6 +2,7 @@
 
 import { requireRole } from "@/lib/auth";
 import { todayISO } from "@/lib/dates";
+import { runRulesSafely } from "@/lib/patterns/rules";
 import { createClient } from "@/lib/supabase/server";
 import { fieldErrors, responseSchema } from "@/lib/validation";
 
@@ -31,6 +32,10 @@ export async function saveActivityResponse(activityId: string, _: ResponseFormSt
     .from("activity_responses")
     .upsert({ activity_id: activityId, parent_id: profile.id, ...parsed.data }, { onConflict: "activity_id" });
   if (error) return { error: "تعذّر الحفظ الآن، حاولوا مرة أخرى." };
+
+  // القواعد الثابتة بعد كل استجابة (مثل 3 أنشطة متتالية «لم يتم»)
+  const { data: act } = await supabase.from("home_activities").select("student_id").eq("id", activityId).maybeSingle();
+  if (act) await runRulesSafely(act.student_id);
   return { ok: true };
 }
 

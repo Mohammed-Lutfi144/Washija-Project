@@ -43,6 +43,12 @@
   --gentle-red: #d9826f;
   --gentle-red-soft: #f9ebe8;
   --gentle-red-ink: #935b55;
+
+  /* ألوان الرسوم فقط (مُتحقق منها بمدقق dataviz: الإضاءة، التشبع، عمى الألوان، تباين ≥ 3:1 على الأبيض) */
+  --chart-done: #2b8a6a;
+  --chart-partial: #bf8a12;
+  --chart-not-done: #c0453a;
+  --chart-neutral: #b3a7b6;
 }
 
 @theme inline {

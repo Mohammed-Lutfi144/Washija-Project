@@ -26,3 +26,27 @@ export const reportEditSchema = reportSchema.extend({
     steps: z.array(z.string().trim().min(1).max(200)).min(1, "أضف خطوة واحدة على الأقل").max(8),
   }),
 });
+
+/** مخطط مخرج تحليل الأنماط (القسم 7.3). الأدلة ≥ 3 إلزامية ويُعاد التحقق منها برمجيًا. */
+export const patternsSchema = z.object({
+  patterns: z
+    .array(
+      z.object({
+        existing_id: z.string().nullable().describe("معرّف نمط موجود إن كان هذا دليلًا جديدًا عليه، وإلا null"),
+        category: z.enum(["behavior", "strength", "learning", "home_engagement"]),
+        title: z.string().trim().min(3).max(90).describe("جملة قصيرة إيجابية أو محايدة"),
+        description: z.string().trim().min(10).max(400),
+        evidence: z
+          .array(z.object({ date: z.string().describe("تاريخ السجل YYYY-MM-DD كما في المدخل"), quote: z.string().trim().min(3).max(160) }))
+          .min(1) // ≥ 3 أدلة صالحة تُفرض برمجيًا لكل نمط (لا نُسقط الرد كله بسبب نمط واحد)
+          .max(25)
+          .describe("3 أدلة على الأقل"),
+        confidence: z.number().min(0).max(1),
+        trend: z.enum(["improving", "stable", "declining"]).nullable(),
+        suggestion_for_teacher: z.string().trim().max(300),
+      }),
+    )
+    .max(5),
+});
+
+export type PatternsOutput = z.infer<typeof patternsSchema>;

@@ -25,6 +25,21 @@ function getClient() {
 
 export type Prompt = { system: string; user: string };
 
+/** قيود الأطوال والأعداد تُعقّد المخطط فيرفضه Gemini («too many states»)؛ نرسل الأنواع والحقول والقيم المسموحة فقط،
+ * ويبقى التحقق الكامل بـ Zod على الخادم. */
+const HEAVY_KEYS = new Set(["maxLength", "minLength", "maxItems", "minItems", "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "pattern", "format"]);
+function forGemini(node: unknown): unknown {
+  if (Array.isArray(node)) return node.map(forGemini);
+  if (node && typeof node === "object") {
+    return Object.fromEntries(
+      Object.entries(node as Record<string, unknown>)
+        .filter(([k]) => !HEAVY_KEYS.has(k) && k !== "$schema")
+        .map(([k, v]) => [k, forGemini(v)]),
+    );
+  }
+  return node;
+}
+
 /** تسجيل في الخادم دون أي نصوص من المدخلات أو المخرجات (بيانات أطفال). */
 function logFailure(task: string, attempt: number, kind: string, err: unknown) {
   const msg = err instanceof Error ? err.message : String(err);
@@ -41,17 +56,17 @@ export async function callJSON<T>(
   prompt: Prompt,
   schema: z.ZodType<T>,
   // التفكير المنخفض يكفي لمهام الصياغة ويخفض الزمن من ~9 ثوانٍ إلى ~3 (قِيس على gemini-3.5-flash)
-  opts: { temperature?: number; thinkingLevel?: ThinkingLevel } = {},
+  opts: { temperature?: number; thinkingLevel?: ThinkingLevel; timeoutMs?: number } = {},
 ): Promise<T> {
   const ai = getClient();
   const model = process.env.GEMINI_MODEL!;
-  const responseJsonSchema = z.toJSONSchema(schema, { target: "draft-7", io: "output" });
+  const responseJsonSchema = forGemini(z.toJSONSchema(schema, { target: "draft-7", io: "output" }));
 
   let feedback = "";
   let lastKind: AIError["kind"] = "api";
   for (let attempt = 1; attempt <= 2; attempt++) {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+    const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? TIMEOUT_MS);
     try {
       const res = await ai.models.generateContent({
         model,

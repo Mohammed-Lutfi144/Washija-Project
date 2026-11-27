@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Bell, CircleCheck, Eye, EyeOff, PenLine, Sparkles, UserPlus, UserRound } from "lucide-react";
+import { AlertList, type AlertRow } from "@/components/alert-list";
 import { ResponseBadge } from "@/components/response-badge";
 import { Badge } from "@/components/ui/badge";
 import { buttonClasses } from "@/components/ui/button";
@@ -34,7 +35,14 @@ export default async function TeacherHome() {
       .order("created_at", { ascending: false })
       .returns<{ student_id: string; created_at: string; activity_responses: { status: Status } | null }[]>(),
     supabase.from("patterns").select("id", { count: "exact", head: true }).eq("status", "pending"),
-    supabase.from("alerts").select("id", { count: "exact", head: true }).eq("audience", "teacher").eq("dismissed", false),
+    supabase
+      .from("alerts")
+      .select("id, student_id, kind, message, created_at, students(full_name)")
+      .eq("audience", "teacher")
+      .eq("dismissed", false)
+      .order("created_at", { ascending: false })
+      .limit(20)
+      .returns<AlertRow[]>(),
   ]);
 
   const list = students.data ?? [];
@@ -42,7 +50,8 @@ export default async function TeacherHome() {
   const lastReport = latestBy(reports.data);
   const lastActivity = latestBy(activities.data);
   const pendingCount = pending.count ?? 0;
-  const alertCount = alerts.count ?? 0;
+  const alertList = alerts.data ?? [];
+  const alertCount = alertList.length;
 
   return (
     <div>
@@ -61,8 +70,7 @@ export default async function TeacherHome() {
       </div>
 
       <div className="mt-6 grid grid-cols-2 gap-3">
-        {/* يصبح رابطًا إلى /teacher/patterns في المرحلة 6 */}
-        <div className="flex items-center gap-3 rounded-2xl border border-border bg-surface p-4">
+        <Link href="/teacher/patterns" className="flex items-center gap-3 rounded-2xl border border-border bg-surface p-4 transition-colors hover:border-primary/40">
           <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-accent-soft text-accent">
             <Sparkles className="h-5 w-5" aria-hidden />
           </span>
@@ -70,8 +78,8 @@ export default async function TeacherHome() {
             <span className="block text-xl font-bold">{pendingCount}</span>
             <span className="text-sm text-muted">أنماط بانتظار اعتمادك</span>
           </span>
-        </div>
-        <div className="flex items-center gap-3 rounded-2xl border border-border bg-surface p-4">
+        </Link>
+        <a href="#alerts" className="flex items-center gap-3 rounded-2xl border border-border bg-surface p-4 transition-colors hover:border-sky/50">
           <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-sky-soft text-sky">
             <Bell className="h-5 w-5" aria-hidden />
           </span>
@@ -79,8 +87,14 @@ export default async function TeacherHome() {
             <span className="block text-xl font-bold">{alertCount}</span>
             <span className="text-sm text-muted">تنبيهات</span>
           </span>
-        </div>
+        </a>
       </div>
+
+      {alertCount > 0 && (
+        <section id="alerts" aria-label="التنبيهات" className="mt-6 scroll-mt-20">
+          <AlertList alerts={alertList} />
+        </section>
+      )}
 
       {list.length ? (
         <ul className="mt-6 grid gap-4 sm:grid-cols-2">

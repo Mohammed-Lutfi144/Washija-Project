@@ -2,12 +2,18 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CheckCheck, Eye, EyeOff, PenLine, Pencil, PlayCircle, Users } from "lucide-react";
+import { analyzeNow, reviewPattern } from "@/app/actions/patterns";
+import { AlertList, type AlertRow } from "@/components/alert-list";
+import { AnalyzeButton } from "@/components/analyze-button";
 import { BackLink } from "@/components/back-link";
+import { BehaviorChart, ReasonsChart, WeeklyResponsesChart } from "@/components/charts/student-charts";
+import { PatternCard, type PatternView } from "@/components/pattern-card";
 import { InviteCodeCard } from "@/components/invite-code-card";
 import { ResponseBadge } from "@/components/response-badge";
 import { buttonClasses } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardTitle } from "@/components/ui/card";
+import { buildChartData, type ChartLog } from "@/lib/charts";
 import { BEHAVIOR_SCALE } from "@/lib/constants";
 import { ageInYears, formatArabicDate, todayISO } from "@/lib/dates";
 import { createClient } from "@/lib/supabase/server";
@@ -40,7 +46,7 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
   const sp = await searchParams;
   const supabase = await createClient();
 
-  const [{ data: s }, { data: logs }, { data: guardians }] = await Promise.all([
+  const [{ data: s }, { data: logs }, { data: guardians }, { data: allLogs }, { data: patterns }, { data: alerts }] = await Promise.all([
     supabase.from("students").select("*").eq("id", id).maybeSingle(),
     supabase
       .from("daily_logs")
@@ -50,10 +56,26 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
       .limit(14)
       .returns<LogRow[]>(),
     supabase.from("guardian_links").select("relation, profiles(full_name)").eq("student_id", id).returns<{ relation: string | null; profiles: { full_name: string } | null }[]>(),
+    // كل السجلات للرسوم (منذ بداية المتابعة)
+    supabase
+      .from("daily_logs")
+      .select("log_date, behavior_score, home_activities(activity_responses(status, reasons))")
+      .eq("student_id", id)
+      .order("log_date", { ascending: true })
+      .returns<ChartLog[]>(),
+    supabase
+      .from("patterns")
+      .select("id, student_id, scope, category, title, description, evidence, confidence, is_persistent, first_seen, last_seen, occurrences, status, teacher_comment")
+      .eq("student_id", id)
+      .order("created_at", { ascending: false })
+      .returns<PatternView[]>(),
+    supabase.from("alerts").select("id, student_id, kind, message, created_at").eq("student_id", id).eq("audience", "teacher").eq("dismissed", false).order("created_at", { ascending: false }).returns<AlertRow[]>(),
   ]);
   if (!s) notFound();
 
   const today = todayISO();
+  const charts = buildChartData(allLogs ?? []);
+  const byStatus = (st: PatternView["status"]) => (patterns ?? []).filter((p) => p.status === st);
   const documentedToday = logs?.[0]?.log_date === today;
   const banner = (["new", "saved", "sent"] as const).find((k) => sp[k]);
 
@@ -139,6 +161,56 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
           ))}
         </dl>
       </Card>
+
+      {alerts?.length ? <AlertList alerts={alerts} linkStudent={false} /> : null}
+
+      <section aria-labelledby="patterns-h" className="space-y-3">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 id="patterns-h" className="text-lg font-semibold">الأنماط</h2>
+            <p className="text-sm text-muted">أسبوعي، نصف شهري، وطويل المدى منذ بداية المتابعة. لا يراها الأهل قبل اعتمادك.</p>
+          </div>
+          <AnalyzeButton action={analyzeNow.bind(null, id)} />
+        </div>
+        {byStatus("pending").length > 0 && (
+          <ul className="space-y-3">
+            {byStatus("pending").map((p) => (
+              <li key={p.id}><PatternCard p={p} review={reviewPattern} /></li>
+            ))}
+          </ul>
+        )}
+        {byStatus("approved").length > 0 && (
+          <details className="rounded-2xl border border-border bg-surface p-4" open={!byStatus("pending").length}>
+            <summary className="cursor-pointer font-medium">المعتمدة ({byStatus("approved").length})</summary>
+            <ul className="mt-3 space-y-3">
+              {byStatus("approved").map((p) => (
+                <li key={p.id}><PatternCard p={p} review={reviewPattern} /></li>
+              ))}
+            </ul>
+          </details>
+        )}
+        {byStatus("rejected").length > 0 && (
+          <details className="rounded-2xl border border-border bg-surface p-4">
+            <summary className="cursor-pointer text-muted">المرفوضة ({byStatus("rejected").length})</summary>
+            <ul className="mt-3 space-y-3">
+              {byStatus("rejected").map((p) => (
+                <li key={p.id}><PatternCard p={p} review={reviewPattern} /></li>
+              ))}
+            </ul>
+          </details>
+        )}
+        {!patterns?.length && <p className="text-sm text-muted">لا أنماط بعد. اضغط «حلّل الآن» لتحليل السجلات.</p>}
+      </section>
+
+      {charts.behavior.length > 1 && (
+        <section aria-label="الرسوم البيانية" className="grid gap-4 lg:grid-cols-2">
+          <div className="lg:col-span-2">
+            <BehaviorChart points={charts.behavior} />
+          </div>
+          {charts.weeks.length > 0 && <WeeklyResponsesChart weeks={charts.weeks} />}
+          <ReasonsChart reasons={charts.reasons} />
+        </section>
+      )}
 
       <section>
         <h2 className="mb-3 text-lg font-semibold">آخر التوثيقات</h2>

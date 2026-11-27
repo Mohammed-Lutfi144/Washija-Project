@@ -81,3 +81,12 @@ export const RESPONSE_THANKS = {
   partial: "أحسنتم، كل محاولة مهمة. سيطّلع المعلم على ملاحظتكم.",
   not_done: "لا بأس أبدًا، الأيام تختلف. شكرًا لإخباركم، سيساعد هذا المعلم في اختيار الأنسب.",
 } as const;
+
+export const PATTERN_CATEGORY = {
+  strength: { label: "تميّز", tone: "accent" },
+  learning: { label: "تعلّم", tone: "sky" },
+  behavior: { label: "سلوك", tone: "primary" },
+  home_engagement: { label: "تفاعل الأسرة", tone: "lavender" },
+} as const;
+
+export const PATTERN_SCOPE = { weekly: "أسبوعي", biweekly: "نصف شهري", longterm: "طويل المدى" } as const;
