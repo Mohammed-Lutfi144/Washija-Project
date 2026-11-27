@@ -1,41 +1,69 @@
 import type { Metadata } from "next";
-import { Building2, ShieldCheck } from "lucide-react";
+import Link from "next/link";
+import { Activity, Building2, GraduationCap, Plus, ShieldCheck, Users } from "lucide-react";
+import { AuditTable } from "@/components/audit-table";
+import { buttonClasses } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { loadAudit } from "@/lib/admin/audit-view";
+import { schoolStats } from "@/lib/admin/stats";
 import { requireRole } from "@/lib/auth";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "لوحة المشرف — وَشيجة" };
 
-// لوحة المشرف الأعلى الكاملة (إنشاء المدارس والمديرين، الإيقاف، سجل التدقيق) في المرحلة «ج».
 export default async function AdminHome() {
   const profile = await requireRole("super_admin");
   const supabase = await createClient();
-  const { data: schools } = await supabase.from("schools").select("id, name, city, is_active").order("created_at");
+  const { data: schools } = await supabase.from("schools").select("id, is_active");
+  const ids = (schools ?? []).map((s) => s.id);
+  // أرقام مجمّعة فقط بعد التحقق من الدور أعلاه
+  const [stats, audit] = await Promise.all([schoolStats(createAdminClient(), ids), loadAudit(supabase, { limit: 6 })]);
+  const sum = (k: "teachers" | "students" | "logs7d") => Object.values(stats).reduce((a, s) => a + s[k], 0);
+
+  const tiles = [
+    { label: "المدارس", value: ids.length, sub: `${(schools ?? []).filter((s) => !s.is_active).length} موقوفة`, icon: Building2 },
+    { label: "المعلمون", value: sum("teachers"), icon: GraduationCap },
+    { label: "الطلاب", value: sum("students"), icon: Users },
+    { label: "توثيقات آخر 7 أيام", value: sum("logs7d"), icon: Activity },
+  ];
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-3">
-        <span className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-primary-soft text-primary">
-          <ShieldCheck className="h-6 w-6" aria-hidden />
-        </span>
-        <div>
-          <h1 className="text-2xl font-bold">أهلًا {profile.full_name || profile.username}</h1>
-          <p className="text-sm text-muted">لوحة المشرف الأعلى — إدارة المدارس وحسابات مديريها قادمة في المرحلة التالية.</p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <span className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-primary-soft text-primary">
+            <ShieldCheck className="h-6 w-6" aria-hidden />
+          </span>
+          <div>
+            <h1 className="text-2xl font-bold">أهلًا {profile.full_name || profile.username}</h1>
+            <p className="text-sm text-muted">لوحة المشرف الأعلى</p>
+          </div>
         </div>
+        <Link href="/admin/schools/new" className={buttonClasses()}>
+          <Plus className="h-5 w-5" aria-hidden />
+          إنشاء مدرسة
+        </Link>
       </div>
-      <Card>
-        <h2 className="mb-3 font-semibold">المدارس ({schools?.length ?? 0})</h2>
-        <ul className="space-y-2">
-          {(schools ?? []).map((s) => (
-            <li key={s.id} className="flex items-center gap-2 rounded-xl bg-bg px-4 py-3">
-              <Building2 className="h-4 w-4 text-muted" aria-hidden />
-              <span className="font-medium">{s.name}</span>
-              {s.city && <span className="text-sm text-muted">· {s.city}</span>}
-              {!s.is_active && <span className="ms-auto text-sm text-gentle-red-ink">موقوفة</span>}
-            </li>
-          ))}
-        </ul>
-      </Card>
+
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {tiles.map((t) => (
+          <Card key={t.label} className="p-4">
+            <t.icon className="h-5 w-5 text-primary" aria-hidden />
+            <p className="mt-2 text-2xl font-bold tabular-nums">{t.value}</p>
+            <p className="text-sm text-muted">{t.label}</p>
+            {t.sub && <p className="text-xs text-muted">{t.sub}</p>}
+          </Card>
+        ))}
+      </div>
+
+      <section>
+        <div className="mb-3 flex items-center justify-between">
+          <h2 className="text-lg font-semibold">آخر العمليات</h2>
+          <Link href="/admin/audit" className="text-sm text-primary hover:underline">السجل الكامل</Link>
+        </div>
+        <AuditTable rows={audit} />
+      </section>
     </div>
   );
 }
