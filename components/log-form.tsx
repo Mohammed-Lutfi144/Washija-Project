@@ -109,13 +109,13 @@ export function LogForm({
     });
   };
 
-  // بعد الإرسال الناجح: امسح المسودة وانتقل لملف الطالب
+  // بعد الإرسال الناجح: امسح المسودة وانتقل لمعاينة التقرير
   useEffect(() => {
     if (state?.ok) {
       writeDraft(draftKey, null);
-      router.push(`/teacher/students/${studentId}?sent=1`);
+      router.push(`/teacher/reports/${state.logId}?sent=1`);
     }
-  }, [state, draftKey, router, studentId]);
+  }, [state, draftKey, router]);
 
   const ytId = extractYouTubeId(v.youtube_url);
   const ytInvalid = v.youtube_url.trim() !== "" && !ytId;
@@ -237,7 +237,7 @@ export function LogForm({
         )}
         <Button type="submit" size="lg" className="w-full sm:w-auto" disabled={pending || ytInvalid}>
           {pending ? <LoaderCircle className="h-5 w-5 animate-spin" aria-hidden /> : <Send className="h-5 w-5 -scale-x-100" aria-hidden />}
-          {pending ? "جارٍ الإرسال…" : isEdit ? "حفظ التعديل وإرسال للأهل" : "أرسل للأهل"}
+          {pending ? "جارٍ كتابة التقرير وإرساله…" : isEdit ? "حفظ التعديل وإرسال للأهل" : "أرسل للأهل"}
         </Button>
       </div>
     </form>

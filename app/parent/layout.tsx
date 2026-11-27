@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { AppHeader, PageSkeleton } from "@/components/app-header";
+import { ParentNav, ParentNavBar } from "@/components/parent-nav";
 import { requireRole } from "@/lib/auth";
 
 async function ParentGate({ children }: { children: React.ReactNode }) {
@@ -11,7 +12,12 @@ export default function ParentLayout({ children }: LayoutProps<"/parent">) {
   return (
     <div className="flex flex-1 flex-col">
       <AppHeader home="/parent" />
-      <main className="mx-auto w-full max-w-2xl flex-1 px-4 py-6 sm:py-10">
+      {/* usePathname بيانات طلب: الغلاف يعرض الشريط نفسه دون تحديد إلى أن يُعرف المسار */}
+      <Suspense fallback={<ParentNavBar path="" />}>
+        <ParentNav />
+      </Suspense>
+      {/* مساحة سفلية للشريط الثابت على الجوال */}
+      <main className="mx-auto w-full max-w-2xl flex-1 px-4 pt-6 pb-28 sm:pt-6 sm:pb-12">
         <Suspense fallback={<PageSkeleton />}>
           <ParentGate>{children}</ParentGate>
         </Suspense>

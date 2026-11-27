@@ -2,19 +2,18 @@
 
 import { requireRole } from "@/lib/auth";
 import { todayISO } from "@/lib/dates";
-import { buildFallbackReport } from "@/lib/reports/fallback";
+import { generateReportForLog } from "@/lib/reports/generate";
 import { createClient } from "@/lib/supabase/server";
 import { fieldErrors, logSchema } from "@/lib/validation";
 import { extractYouTubeId } from "@/lib/youtube";
 
 export type LogFormState =
-  | { ok: true; logId: string }
+  | { ok: true; logId: string; source: "ai" | "fallback" }
   | { ok?: false; error?: string; fields?: Record<string, string> }
   | null;
 
 /**
- * يحفظ توثيق اليوم ونشاطه المنزلي (إنشاء أو تعديل)، ثم يجهّز تقرير الأهل.
- * المرحلة 3: التقرير احتياطي مبني من كتابة المعلم؛ المرحلة 4 تستبدله بالتوليد الذكي.
+ * يحفظ توثيق اليوم ونشاطه المنزلي (إنشاء أو تعديل)، ثم يولّد تقرير الأهل ويرسله.
  */
 export async function saveDailyLog(studentId: string, _: LogFormState, formData: FormData): Promise<LogFormState> {
   const profile = await requireRole("teacher");
@@ -72,19 +71,13 @@ export async function saveDailyLog(studentId: string, _: LogFormState, formData:
       : { error: null };
   if (activityResult.error) return { error: "حُفظ التوثيق لكن تعذّر حفظ النشاط المنزلي، حاول مرة أخرى." };
 
-  const content = buildFallbackReport({
-    studentName: student.full_name,
-    learned_today: v.learned_today,
-    behavior_notes: v.behavior_notes,
-    strengths_today: v.strengths_today,
-    teacher_notes: v.teacher_notes,
-    activity: activity && { ...activity, instructions: activity.instructions },
-  });
-  const { error: reportError } = await supabase.from("reports").upsert(
-    { log_id: log.id, student_id: studentId, content, source: "fallback", sent_at: new Date().toISOString(), read_at: null },
-    { onConflict: "log_id" },
-  );
-  if (reportError) return { error: "حُفظ التوثيق لكن تعذّر إرسال التقرير، حاول مرة أخرى." };
+  // توليد تقرير الأهل: الذكاء أولًا ثم البديل من كتابة المعلم (لا يضيع ما كُتب أبدًا)
+  let source: "ai" | "fallback" = "fallback";
+  try {
+    source = (await generateReportForLog(supabase, log.id))?.source ?? "fallback";
+  } catch {
+    return { error: "حُفظ التوثيق لكن تعذّر إرسال التقرير، حاول مرة أخرى." };
+  }
 
-  return { ok: true, logId: log.id };
+  return { ok: true, logId: log.id, source };
 }

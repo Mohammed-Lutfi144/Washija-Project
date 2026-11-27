@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { RESPONSE_REASONS } from "@/lib/constants";
 import { todayISO } from "@/lib/dates";
 
 const email = z.email("أدخل بريدًا إلكترونيًا صحيحًا").trim().toLowerCase();
@@ -100,3 +101,27 @@ export function fieldErrors(error: z.ZodError): Record<string, string> {
   }
   return out;
 }
+
+export const responseSchema = z
+  .object({
+    status: z.enum(["done", "partial", "not_done"], "اختر كيف كان النشاط"),
+    reasons: z.array(z.enum(RESPONSE_REASONS)).max(RESPONSE_REASONS.length),
+    child_reaction: z.preprocess(
+      (v) => (v === "" || v == null ? null : Number(v)),
+      z.number().int().min(1).max(5).nullable(),
+    ),
+    note: z
+      .string()
+      .trim()
+      .max(500, "الملاحظة 500 حرف كحد أقصى")
+      .transform((v) => (v === "" ? null : v)),
+  })
+  .transform((v) => ({
+    ...v,
+    // الأسباب للجزئي/لم يتم فقط، وتفاعل الطفل لـ«تم» فقط
+    reasons: v.status === "done" ? [] : v.reasons,
+    child_reaction: v.status === "done" ? v.child_reaction : null,
+  }))
+  .refine((v) => v.status === "done" || v.reasons.length > 0, { message: "اختر سببًا واحدًا على الأقل", path: ["reasons"] });
+
+export type ResponseInput = z.infer<typeof responseSchema>;

@@ -152,7 +152,13 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
                 <li key={l.id}>
                   <Card className="p-4 sm:p-5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-medium">{formatArabicDate(l.log_date)}</span>
+                      {l.reports ? (
+                        <Link href={`/teacher/reports/${l.id}`} className="font-medium text-primary hover:underline">
+                          {formatArabicDate(l.log_date)} · التقرير
+                        </Link>
+                      ) : (
+                        <span className="font-medium">{formatArabicDate(l.log_date)}</span>
+                      )}
                       <div className="flex flex-wrap items-center gap-2">
                         {scale && <span title={`السلوك: ${scale.label}`} aria-label={`السلوك: ${scale.label}`}>{scale.emoji}</span>}
                         {l.reports &&
