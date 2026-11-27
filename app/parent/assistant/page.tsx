@@ -1,16 +1,40 @@
 import type { Metadata } from "next";
 import { MessageCircleHeart } from "lucide-react";
-import { Card } from "@/components/ui/card";
+import { AssistantChat, type ChatMessage } from "@/components/assistant-chat";
+import { requireRole } from "@/lib/auth";
+import { getChild } from "@/lib/parent";
+import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "المساعد — وَشيجة" };
 
-// يُبنى في المرحلة 5 (القسم 6.5). موجود الآن حتى لا يقود الشريط السفلي إلى صفحة مفقودة.
-export default function AssistantPlaceholder() {
+export default async function AssistantPage({ searchParams }: PageProps<"/parent/assistant">) {
+  const profile = await requireRole("parent");
+  const child = await getChild();
+  const sp = await searchParams;
+  const supabase = await createClient();
+
+  const { data } = await supabase
+    .from("chat_messages")
+    .select("id, role, content, sources")
+    .eq("student_id", child.id)
+    .eq("parent_id", profile.id)
+    .order("created_at", { ascending: false })
+    .limit(30);
+  const messages = ((data ?? []) as ChatMessage[]).reverse();
+  const q = typeof sp.q === "string" ? sp.q.slice(0, 1000) : "";
+
   return (
-    <Card tone="lavender" className="text-center">
-      <MessageCircleHeart className="mx-auto h-10 w-10 text-lavender-ink" aria-hidden />
-      <h1 className="mt-3 text-xl font-bold">مساعد وَشيجة</h1>
-      <p className="mt-2 text-muted">يجهّز المساعد قريبًا ليجيب عن أسئلتكم بالاعتماد على سجل طفلكم ومصادر موثوقة.</p>
-    </Card>
+    <div>
+      <div className="mb-5 flex items-center gap-3">
+        <span className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-lavender-soft text-lavender-ink">
+          <MessageCircleHeart className="h-6 w-6" aria-hidden />
+        </span>
+        <div>
+          <h1 className="text-2xl font-bold">مساعد وَشيجة</h1>
+          <p className="text-sm text-muted">مرشد تربوي يعرف يوم {child.full_name} ويجيب بلطف.</p>
+        </div>
+      </div>
+      <AssistantChat childName={child.full_name} initialMessages={messages} initialQuestion={q} />
+    </div>
   );
 }

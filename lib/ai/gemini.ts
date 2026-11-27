@@ -89,3 +89,49 @@ export async function callJSON<T>(
   }
   throw new AIError(`${task} failed after retry`, lastKind);
 }
+
+export type ChatTurn = { role: "user" | "model"; text: string };
+
+/**
+ * بث نصي من Gemini (للمساعد). يرمي AIError إن فشل قبل وصول أي جزء؛
+ * إن انقطع بعد بدء البث يتوقف بهدوء ويُبقي ما وصل.
+ */
+export async function* streamText(
+  task: string,
+  system: string,
+  turns: ChatTurn[],
+  opts: { temperature?: number; thinkingLevel?: ThinkingLevel } = {},
+): AsyncGenerator<string> {
+  const ai = getClient();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  let started = false;
+  try {
+    const stream = await ai.models.generateContentStream({
+      model: process.env.GEMINI_MODEL!,
+      contents: turns.map((t) => ({ role: t.role, parts: [{ text: t.text }] })),
+      config: {
+        systemInstruction: system,
+        temperature: opts.temperature ?? 0.4,
+        thinkingConfig: { thinkingLevel: opts.thinkingLevel ?? ThinkingLevel.LOW },
+        abortSignal: controller.signal,
+      },
+    });
+    for await (const chunk of stream) {
+      const text = chunk.text;
+      if (text) {
+        if (!started) clearTimeout(timer); // المهلة لأول جزء فقط؛ بعدها نترك البث يكتمل
+        started = true;
+        yield text;
+      }
+    }
+    if (!started) throw new AIError(`${task} returned empty`, "invalid_output");
+  } catch (err) {
+    if (err instanceof AIError) throw err;
+    const kind = controller.signal.aborted ? "timeout" : "api";
+    logFailure(task, 1, kind, err);
+    if (!started) throw new AIError(`${task} stream failed`, kind);
+  } finally {
+    clearTimeout(timer);
+  }
+}
