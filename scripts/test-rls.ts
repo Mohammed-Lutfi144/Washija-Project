@@ -2,7 +2,7 @@
  * اختبار سياسات RLS محليًا على Postgres مضمّن (PGlite) دون لمس مشروع Supabase.
  * التشغيل: npm run test:rls
  */
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 
@@ -33,7 +33,9 @@ async function as<T = Record<string, unknown>>(uid: string | null, sql: string, 
 
 async function main() {
   await db.exec(read("supabase/tests/auth-stub.sql"));
-  await db.exec(read("supabase/migrations/0001_init.sql"));
+  for (const f of readdirSync(join(root, "supabase/migrations")).filter((f) => f.endsWith(".sql")).sort()) {
+    await db.exec(read(`supabase/migrations/${f}`));
+  }
 
   // ---- بيانات الاختبار (بصلاحيات المالك) ----
   const ids = {

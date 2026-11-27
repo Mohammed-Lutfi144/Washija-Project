@@ -1,6 +1,7 @@
 import "server-only";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
+import { connection } from "next/server";
 
 /**
  * عميل Supabase للخادم (Server Components و Server Actions و Route Handlers).
@@ -8,6 +9,9 @@ import { cookies } from "next/headers";
  * أنشئ عميلًا جديدًا لكل طلب، ولا تشاركه بين الطلبات.
  */
 export async function createClient() {
+  // عميل Supabase يقرأ الوقت الحالي (Date.now) عند تحميل الجلسة، لذا نحصره في وقت الطلب
+  // حتى لا يُستدعى أثناء الجلب المسبق (Cache Components).
+  await connection();
   const cookieStore = await cookies();
 
   return createServerClient(
