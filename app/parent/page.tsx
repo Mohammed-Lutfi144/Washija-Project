@@ -25,14 +25,14 @@ export default async function ParentHome() {
   return (
     <div className="space-y-4">
       <Card tone="primary">
-        <p className="text-sm text-primary">{formatArabicDate(todayISO())}</p>
+        <p className="text-sm text-primary-ink">{formatArabicDate(todayISO())}</p>
         <h1 className="mt-1 text-2xl font-bold">أهلًا {profile.full_name}</h1>
         <p className="mt-1 text-muted">هنا تتابعون يوم {child.full_name} في المركز.</p>
       </Card>
 
       {latest ? (
         <Card>
-          <div className="mb-2 flex items-center gap-2 text-accent">
+          <div className="mb-2 flex items-center gap-2 text-accent-ink">
             <Sparkles className="h-5 w-5" aria-hidden />
             <span className="text-sm font-medium">آخر تقرير · {formatArabicDate(latest.log_date)}</span>
           </div>

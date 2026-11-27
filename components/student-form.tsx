@@ -127,7 +127,7 @@ export function StudentForm({
               أضف هدفًا
             </Button>
           )}
-          {f.iep_goals && <p className="mt-1 text-sm text-gentle-red">{f.iep_goals}</p>}
+          {f.iep_goals && <p className="mt-1 text-sm text-gentle-red-ink">{f.iep_goals}</p>}
         </fieldset>
       </CollapsibleSection>
 

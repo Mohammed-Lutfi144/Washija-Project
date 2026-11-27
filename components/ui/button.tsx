@@ -3,9 +3,9 @@ import { cn } from "@/lib/utils";
 const variants = {
   primary: "bg-primary text-white hover:bg-primary-hover",
   secondary: "bg-surface text-text border border-border hover:bg-bg",
-  soft: "bg-primary-soft text-primary hover:bg-primary-soft/70",
+  soft: "bg-primary-soft text-primary-ink hover:bg-brand-pink/60",
   accent: "bg-accent text-text hover:bg-accent/90",
-  ghost: "bg-transparent text-text hover:bg-border/50",
+  ghost: "bg-transparent text-text hover:bg-primary-soft",
 } as const;
 
 const sizes = {

@@ -1,13 +1,15 @@
 import { cn } from "@/lib/utils";
 
+// النص دائمًا *-ink على خلفيته -soft (≥ 4.5:1، انظر npm run check:contrast)
 const tones = {
-  neutral: "bg-border/60 text-text",
-  primary: "bg-primary-soft text-primary",
-  accent: "bg-accent-soft text-[#a8641f]",
-  sky: "bg-sky-soft text-[#3d74a8]",
-  success: "bg-success-soft text-[#3f7d4b]",
-  warning: "bg-warning-soft text-[#8a6a14]",
-  gentle: "bg-gentle-red-soft text-[#a65543]",
+  neutral: "bg-border/70 text-text",
+  primary: "bg-primary-soft text-primary-ink",
+  accent: "bg-accent-soft text-accent-ink",
+  sky: "bg-sky-soft text-sky-ink",
+  lavender: "bg-lavender-soft text-lavender-ink",
+  success: "bg-success-soft text-success-ink",
+  warning: "bg-warning-soft text-warning-ink",
+  gentle: "bg-gentle-red-soft text-gentle-red-ink",
 } as const;
 
 export type BadgeTone = keyof typeof tones;

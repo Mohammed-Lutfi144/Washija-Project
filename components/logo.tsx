@@ -1,14 +1,34 @@
+import Image from "next/image";
+import rose from "@/public/brand/logo-rose.png";
+import white from "@/public/brand/logo-white.png";
 import { cn } from "@/lib/utils";
 
-/** شعار وَشيجة: حلقتان متشابكتان (المركز والبيت). */
-export function Logo({ className }: { className?: string }) {
+/**
+ * شعار وَشيجة.
+ *  - rose: الكتابة والزهور بلون primary على خلفية شفافة (الأشرطة البيضاء).
+ *  - white: الشعار الأصلي (أبيض) فوق خلفية brand-pink — يطابق logo-on-pink.png بلا حواف.
+ * الارتفاع بالبكسل يحدد الحجم؛ العرض يتبع نسبة الصورة.
+ */
+export function Logo({
+  variant = "rose",
+  height = 36,
+  className,
+  priority = false,
+}: {
+  variant?: "rose" | "white";
+  height?: number;
+  className?: string;
+  priority?: boolean;
+}) {
+  const src = variant === "white" ? white : rose;
   return (
-    <span className={cn("inline-flex items-center gap-2 text-xl font-bold text-text", className)}>
-      <svg viewBox="0 0 32 32" className="h-8 w-8" aria-hidden>
-        <circle cx="12" cy="16" r="8" fill="none" stroke="var(--primary)" strokeWidth="3" />
-        <circle cx="20" cy="16" r="8" fill="none" stroke="var(--accent)" strokeWidth="3" />
-      </svg>
-      وَشيجة
-    </span>
+    <Image
+      src={src}
+      alt="وَشيجة"
+      height={height}
+      width={Math.round((height * src.width) / src.height)}
+      priority={priority}
+      className={cn("h-auto select-none", className)}
+    />
   );
 }

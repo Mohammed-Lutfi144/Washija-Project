@@ -132,7 +132,7 @@ export function LogForm({
       }}
     >
       {showRestore && (
-        <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-sky-soft px-4 py-3 text-sm">
+        <div role="status" className="surface-tint flex flex-wrap items-center justify-between gap-3 rounded-xl bg-sky-soft px-4 py-3 text-sm">
           <span>لديك مسودة غير مرسلة لهذا اليوم.</span>
           <span className="flex gap-2">
             <Button size="md" variant="secondary" className="h-10" onClick={() => { setV(JSON.parse(draft!)); setTouched(true); }}>
@@ -148,16 +148,16 @@ export function LogForm({
       {state && !state.ok && state.error && <FormNotice>{state.error}</FormNotice>}
 
       <Card>
-        <SectionTitle icon={BookOpen}>ماذا تعلّم {studentName} اليوم؟ <span className="text-gentle-red" aria-hidden>*</span></SectionTitle>
+        <SectionTitle icon={BookOpen}>ماذا تعلّم {studentName} اليوم؟ <span className="text-gentle-red-ink" aria-hidden>*</span></SectionTitle>
         <Textarea name="learned_today" aria-label="ماذا تعلّم اليوم" rows={3} value={v.learned_today} onChange={(e) => update("learned_today", e.target.value)} aria-invalid={!!f.learned_today} />
-        {f.learned_today && <p className="mt-1 text-sm text-gentle-red">{f.learned_today}</p>}
+        {f.learned_today && <p className="mt-1 text-sm text-gentle-red-ink">{f.learned_today}</p>}
         <Chips items={LOG_CHIPS.learned_today} onPick={(p) => update("learned_today", appendPhrase(v.learned_today, p))} />
       </Card>
 
       <Card>
-        <SectionTitle icon={Smile} tone="text-sky">كيف كان سلوكه؟ <span className="text-gentle-red" aria-hidden>*</span></SectionTitle>
+        <SectionTitle icon={Smile} tone="text-sky">كيف كان سلوكه؟ <span className="text-gentle-red-ink" aria-hidden>*</span></SectionTitle>
         <Textarea name="behavior_notes" aria-label="وصف السلوك" rows={3} value={v.behavior_notes} onChange={(e) => update("behavior_notes", e.target.value)} aria-invalid={!!f.behavior_notes} />
-        {f.behavior_notes && <p className="mt-1 text-sm text-gentle-red">{f.behavior_notes}</p>}
+        {f.behavior_notes && <p className="mt-1 text-sm text-gentle-red-ink">{f.behavior_notes}</p>}
         <Chips items={LOG_CHIPS.behavior_notes} onPick={(p) => update("behavior_notes", appendPhrase(v.behavior_notes, p))} />
 
         <fieldset className="mt-5">
@@ -180,7 +180,7 @@ export function LogForm({
                   )}
                 >
                   <span className="text-2xl" aria-hidden>{b.emoji}</span>
-                  <span className={cn("text-[11px] sm:text-xs", on ? "font-medium text-primary" : "text-muted")}>{b.label}</span>
+                  <span className={cn("text-[11px] sm:text-xs", on ? "font-medium text-primary-ink" : "text-muted")}>{b.label}</span>
                 </button>
               );
             })}
@@ -230,7 +230,7 @@ export function LogForm({
 
       <div className="sticky bottom-0 -mx-4 border-t border-border bg-bg/95 px-4 py-3 backdrop-blur sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:p-0">
         {ytInvalid && (
-          <p className="mb-2 flex items-center gap-1 text-sm text-gentle-red">
+          <p className="mb-2 flex items-center gap-1 text-sm text-gentle-red-ink">
             <CircleAlert className="h-4 w-4" aria-hidden />
             صحّح رابط الفيديو أو احذفه قبل الإرسال.
           </p>

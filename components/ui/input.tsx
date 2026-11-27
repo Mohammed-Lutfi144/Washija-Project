@@ -43,11 +43,11 @@ export function Field({
     <div className={cn("space-y-1", className)}>
       <Label htmlFor={htmlFor}>
         {label}
-        {required && <span className="ms-1 text-gentle-red" aria-hidden>*</span>}
+        {required && <span className="ms-1 text-gentle-red-ink" aria-hidden>*</span>}
       </Label>
       {children}
       {error ? (
-        <p className="text-sm text-gentle-red">{error}</p>
+        <p className="text-sm text-gentle-red-ink">{error}</p>
       ) : hint ? (
         <p className="text-sm text-muted">{hint}</p>
       ) : null}

@@ -32,7 +32,7 @@ export function SignupForm() {
               className={cn(
                 "flex cursor-pointer flex-col items-center gap-1 rounded-xl border p-4 text-center transition-colors",
                 "has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary/30",
-                role === r.value ? "border-primary bg-primary-soft" : "border-border hover:bg-bg",
+                role === r.value ? "surface-tint border-primary bg-primary-soft" : "border-border hover:bg-bg",
               )}
             >
               <input type="radio" name="role" value={r.value} className="sr-only" checked={role === r.value} onChange={() => setRole(r.value)} />
@@ -42,7 +42,7 @@ export function SignupForm() {
             </label>
           ))}
         </div>
-        {state?.fields?.role && <p className="mt-1 text-sm text-gentle-red">{state.fields.role}</p>}
+        {state?.fields?.role && <p className="mt-1 text-sm text-gentle-red-ink">{state.fields.role}</p>}
       </fieldset>
 
       <Field label="الاسم" htmlFor="full_name" error={state?.fields?.full_name}>

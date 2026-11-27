@@ -23,7 +23,7 @@ export function YouTubePreview({ id, title }: { id: string; title?: string }) {
           <Image src={youTubeThumbUrl(id)} alt="" fill sizes="(max-width: 640px) 100vw, 600px" className="object-cover" />
           <span className="absolute inset-0 flex items-center justify-center bg-text/10 transition-colors group-hover:bg-text/20">
             <span className="flex h-14 w-14 items-center justify-center rounded-full bg-white/95 shadow">
-              <Play className="h-6 w-6 translate-x-[-1px] fill-gentle-red text-gentle-red" aria-hidden />
+              <Play className="h-6 w-6 translate-x-[-1px] fill-primary text-primary" aria-hidden />
             </span>
           </span>
         </button>

@@ -13,10 +13,10 @@ async function UserName() {
 /** الشريط العلوي للمناطق المحمية. */
 export function AppHeader({ home }: { home: string }) {
   return (
-    <header className="sticky top-0 z-10 border-b border-border bg-bg/90 backdrop-blur">
+    <header className="sticky top-0 z-10 border-b border-border bg-surface/95 backdrop-blur">
       <div className="mx-auto flex h-16 max-w-5xl items-center justify-between gap-3 px-4 sm:px-6">
         <Link href={home} aria-label="الرئيسية">
-          <Logo className="text-lg" />
+          <Logo height={34} priority />
         </Link>
         <div className="flex items-center gap-2">
           <Suspense>
@@ -25,7 +25,7 @@ export function AppHeader({ home }: { home: string }) {
           <form action={signOut}>
             <button
               type="submit"
-              className="inline-flex h-11 items-center gap-2 rounded-xl px-3 text-sm text-muted transition-colors hover:bg-border/50 hover:text-text"
+              className="inline-flex h-11 items-center gap-2 rounded-xl px-3 text-sm text-muted transition-colors hover:bg-primary-soft hover:text-text"
             >
               <LogOut className="h-4 w-4" aria-hidden />
               خروج

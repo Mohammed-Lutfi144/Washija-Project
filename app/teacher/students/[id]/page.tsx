@@ -70,7 +70,7 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
       <div>
         <BackLink href="/teacher">طلابي</BackLink>
         {banner && (
-          <p role="status" className="mb-4 flex items-center gap-2 rounded-xl bg-success-soft px-4 py-3 text-sm text-[#3f7d4b]">
+          <p role="status" className="mb-4 flex items-center gap-2 rounded-xl bg-success-soft px-4 py-3 text-sm text-success-ink">
             <CheckCheck className="h-4 w-4 shrink-0" aria-hidden />
             {banners[banner]}
           </p>
@@ -165,11 +165,11 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
                     </div>
                     <p className="mt-2 text-sm"><span className="text-muted">تعلّم: </span>{l.learned_today}</p>
                     <p className="mt-1 text-sm"><span className="text-muted">السلوك: </span>{l.behavior_notes}</p>
-                    {l.strengths_today && <p className="mt-1 text-sm"><span className="text-accent">★ </span>{l.strengths_today}</p>}
+                    {l.strengths_today && <p className="mt-1 text-sm"><span className="text-accent-ink" aria-hidden>★ </span>{l.strengths_today}</p>}
                     {a && (
                       <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border pt-3 text-sm">
                         <span className="font-medium">{a.title}</span>
-                        {a.youtube_id && <PlayCircle className="h-4 w-4 text-gentle-red" aria-label="مع فيديو" />}
+                        {a.youtube_id && <PlayCircle className="h-4 w-4 text-primary" aria-label="مع فيديو" />}
                         <ResponseBadge status={r?.status} />
                         {r?.reasons?.length ? <span className="text-muted">({r.reasons.join("، ")})</span> : null}
                         {r?.note && <span className="w-full text-muted">«{r.note}»</span>}

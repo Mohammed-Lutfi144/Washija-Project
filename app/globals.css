@@ -1,28 +1,53 @@
 @import "tailwindcss";
 
-/* رموز الألوان — لوحة وَشيجة الدافئة (القسم 2.2 من الخطة) */
+/*
+ * رموز ألوان وَشيجة (القسم 2.2 من الخطة).
+ * القاعدة: الألوان الأساسية للتعبئة والأيقونات؛ للنص على الخلفيات الفاتحة استخدم *-ink
+ * (كلها ≥ 4.5:1 على الأبيض وعلى خلفيتها -soft). النص الأبيض على primary فقط.
+ * فحص التباين: npm run check:contrast
+ */
 :root {
-  --bg: #fbf8f3;
+  /* الهوية */
+  --brand-pink: #ffc6da;
+  --brand-pink-soft: #ffeaf2;
+
+  /* الأساس */
+  --bg: #fff9fb;
   --surface: #ffffff;
-  --border: #ece6dc;
-  --text: #2b2a28;
-  --muted: #7a746b;
-  --primary: #2f8f83;
-  --primary-hover: #277a70;
-  --primary-soft: #e3f2ef;
-  --accent: #f2a65a;
-  --accent-soft: #fdf0e2;
-  --sky: #6fa8dc;
-  --sky-soft: #e8f1fa;
-  --success: #5ba86a;
-  --success-soft: #e7f3e9;
-  --warning: #e0b341;
-  --warning-soft: #fbf4de;
+  --text: #2e2330;
+  --muted: #7c6f80;
+  --border: #f3dce6;
+
+  /* الإجراء الأساسي */
+  --primary: #c2386f;
+  --primary-hover: #a82d5c;
+  --primary-soft: var(--brand-pink-soft);
+  --primary-ink: #a82d5c; /* نص وردي فوق brand-pink-soft (5.73:1) */
+
+  /* ألوان الدلالة: الأساس + خلفية فاتحة + نص مقروء */
+  --accent: #f5b84b;
+  --accent-soft: #fdf4e2;
+  --accent-ink: #8a683c;
+  --sky: #7fb3e6;
+  --sky-soft: #ebf3fb;
+  --sky-ink: #586e8f;
+  --lavender: #b9a3e3;
+  --lavender-soft: #f4f0fb;
+  --lavender-ink: #76668d;
+  --success: #4fa68a;
+  --success-soft: #e3f1ec;
+  --success-ink: #427367;
+  --warning: #e8b04a;
+  --warning-soft: #fbf2e2;
+  --warning-ink: #87673c;
   --gentle-red: #d9826f;
-  --gentle-red-soft: #fbece8;
+  --gentle-red-soft: #f9ebe8;
+  --gentle-red-ink: #935b55;
 }
 
 @theme inline {
+  --color-brand-pink: var(--brand-pink);
+  --color-brand-pink-soft: var(--brand-pink-soft);
   --color-bg: var(--bg);
   --color-surface: var(--surface);
   --color-border: var(--border);
@@ -31,18 +56,32 @@
   --color-primary: var(--primary);
   --color-primary-hover: var(--primary-hover);
   --color-primary-soft: var(--primary-soft);
+  --color-primary-ink: var(--primary-ink);
   --color-accent: var(--accent);
   --color-accent-soft: var(--accent-soft);
+  --color-accent-ink: var(--accent-ink);
   --color-sky: var(--sky);
   --color-sky-soft: var(--sky-soft);
+  --color-sky-ink: var(--sky-ink);
+  --color-lavender: var(--lavender);
+  --color-lavender-soft: var(--lavender-soft);
+  --color-lavender-ink: var(--lavender-ink);
   --color-success: var(--success);
   --color-success-soft: var(--success-soft);
+  --color-success-ink: var(--success-ink);
   --color-warning: var(--warning);
   --color-warning-soft: var(--warning-soft);
+  --color-warning-ink: var(--warning-ink);
   --color-gentle-red: var(--gentle-red);
   --color-gentle-red-soft: var(--gentle-red-soft);
+  --color-gentle-red-ink: var(--gentle-red-ink);
 
   --font-sans: var(--font-plex-arabic), system-ui, sans-serif;
+}
+
+/* داخل الأسطح الملوّنة الفاتحة (*-soft) يُغمَّق النص الثانوي ليبقى ≥ 4.5:1 على كل الدرجات */
+.surface-tint {
+  --muted: #736676;
 }
 
 html {
@@ -62,5 +101,5 @@ body {
 }
 
 ::selection {
-  background: var(--primary-soft);
+  background: var(--brand-pink);
 }
