@@ -1,9 +1,31 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 
+type Role = "super_admin" | "school_admin" | "teacher" | "parent";
+
+const AREA: Record<Role, string> = {
+  super_admin: "/admin",
+  school_admin: "/school",
+  teacher: "/teacher",
+  parent: "/parent",
+};
+
+/** منطقة المسار المحمية (أو null). /join منطقة ولي الأمر. */
+function areaOf(pathname: string): Role | null {
+  if (pathname.startsWith("/admin")) return "super_admin";
+  if (pathname.startsWith("/school")) return "school_admin";
+  if (pathname.startsWith("/teacher")) return "teacher";
+  if (pathname.startsWith("/parent") || pathname.startsWith("/join")) return "parent";
+  return null;
+}
+
 /**
- * يحدّث جلسة Supabase في كل طلب، ويوجّه المستخدم حسب الدور (فحص تفاؤلي سريع).
- * الفحص الموثوق للدور يتم في تخطيطات /teacher و /parent من جدول profiles، والحماية الفعلية للبيانات عبر RLS.
+ * في كل طلب لمسار محمي (PLAN-ACCOUNTS 3):
+ *  - يحدّث جلسة Supabase،
+ *  - يقرأ الملف الشخصي من القاعدة (الدور، الإيقاف، إيقاف المدرسة، تغيير كلمة المرور الإجباري)،
+ *  - يوجّه كل دور إلى منطقته ويمنع الدخول بين المناطق.
+ * الحماية الفعلية للبيانات تبقى عبر RLS؛ هذا خط الدفاع الأول للتنقل.
+ * لا يعترض /i/* و /video و /.well-known/* (خارج matcher).
  */
 export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request });
@@ -12,56 +34,75 @@ export async function proxy(request: NextRequest) {
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   if (!url || !key) return response; // Supabase غير مهيأ بعد (تطوير محلي)
 
-  const supabase = createServerClient(
-    url,
-    key,
-    {
-      cookies: {
-        getAll() {
-          return request.cookies.getAll();
-        },
-        setAll(cookiesToSet) {
-          cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value));
-          response = NextResponse.next({ request });
-          cookiesToSet.forEach(({ name, value, options }) => response.cookies.set(name, value, options));
-        },
+  const supabase = createServerClient(url, key, {
+    cookies: {
+      getAll() {
+        return request.cookies.getAll();
+      },
+      setAll(cookiesToSet) {
+        cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value));
+        response = NextResponse.next({ request });
+        cookiesToSet.forEach(({ name, value, options }) => response.cookies.set(name, value, options));
       },
     },
-  );
+  });
 
   // لا تضع أي منطق بين إنشاء العميل وهذا السطر (توصية Supabase لتحديث الجلسة بشكل صحيح)
   const { data } = await supabase.auth.getClaims();
-  const claims = data?.claims;
-  const role = (claims?.user_metadata as { role?: string } | undefined)?.role;
+  const uid = data?.claims?.sub;
 
   const { pathname } = request.nextUrl;
-  const redirectTo = (path: string) => {
-    const url = request.nextUrl.clone();
-    url.pathname = path;
-    url.search = "";
-    if (path === "/login") url.searchParams.set("next", pathname);
-    const res = NextResponse.redirect(url);
-    // انقل كوكيز الجلسة المحدّثة إلى الاستجابة الجديدة
+  const redirectTo = (path: string, params?: Record<string, string>) => {
+    const target = request.nextUrl.clone();
+    target.pathname = path;
+    target.search = "";
+    for (const [k, v] of Object.entries(params ?? {})) target.searchParams.set(k, v);
+    const res = NextResponse.redirect(target);
     response.cookies.getAll().forEach((c) => res.cookies.set(c));
     return res;
   };
 
-  const isTeacherArea = pathname.startsWith("/teacher");
-  const isParentArea = pathname.startsWith("/parent") || pathname.startsWith("/join");
+  const area = areaOf(pathname);
+  const isLogin = pathname === "/login";
+  const isChange = pathname === "/change-password";
 
-  if (!claims && (isTeacherArea || isParentArea)) return redirectTo("/login");
-
-  if (claims) {
-    if (isTeacherArea && role === "parent") return redirectTo("/parent");
-    if (isParentArea && role === "teacher") return redirectTo("/teacher");
-    if (pathname === "/login" || pathname === "/signup") {
-      return redirectTo(role === "teacher" ? "/teacher" : "/parent");
-    }
+  if (!uid) {
+    if (area) return redirectTo("/login", { next: pathname });
+    if (isChange) return redirectTo("/login");
+    return response;
   }
 
+  const { data: p } = await supabase
+    .from("profiles")
+    .select("role, is_active, school_id, must_change_password, schools(is_active)")
+    .eq("id", uid)
+    .maybeSingle<{ role: Role; is_active: boolean; school_id: string | null; must_change_password: boolean; schools: { is_active: boolean } | null }>();
+
+  const active = !!p && p.is_active && (p.school_id === null || p.schools?.is_active === true);
+  if (!p || !active) {
+    // حساب موقوف أو بلا ملف (تسجيل عام): إنهاء الجلسة فورًا
+    await supabase.auth.signOut();
+    if (isLogin) return response;
+    return redirectTo("/login", { error: "inactive" });
+  }
+
+  const home = AREA[p.role];
+  if (p.must_change_password && p.role !== "parent") {
+    return isChange ? response : redirectTo("/change-password");
+  }
+  if (isChange || isLogin) return redirectTo(home);
+  if (area && area !== p.role) return redirectTo(home);
   return response;
 }
 
 export const config = {
-  matcher: ["/teacher/:path*", "/parent/:path*", "/join", "/login", "/signup"],
+  matcher: [
+    "/admin/:path*",
+    "/school/:path*",
+    "/teacher/:path*",
+    "/parent/:path*",
+    "/join",
+    "/login",
+    "/change-password",
+  ],
 };

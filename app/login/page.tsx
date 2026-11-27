@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Suspense } from "react";
 import { AuthShell } from "@/components/auth-shell";
 import { DemoButtons } from "@/components/demo-buttons";
@@ -11,15 +10,8 @@ export default function LoginPage() {
   return (
     <AuthShell
       title="أهلًا بعودتك"
-      subtitle="سجّل الدخول لمتابعة يوم طلابك أو طفلك."
-      footer={
-        <>
-          ليس لديك حساب؟{" "}
-          <Link href="/signup" className="font-medium text-primary hover:underline">
-            أنشئ حسابًا
-          </Link>
-        </>
-      }
+      subtitle="للمعلمين وإدارة المدارس. تُنشأ الحسابات من إدارة المدرسة."
+      footer="أولياء الأمور يدخلون برابط يرسله معلم الطفل، دون اسم مستخدم أو كلمة مرور."
     >
       <Suspense>
         <LoginForm />

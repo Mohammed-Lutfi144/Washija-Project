@@ -3,13 +3,39 @@ import { cache } from "react";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 
-export type Role = "teacher" | "parent";
-export type Profile = { id: string; role: Role; full_name: string };
+export type Role = "super_admin" | "school_admin" | "teacher" | "parent";
 
-export const homeFor = (role: Role) => (role === "teacher" ? "/teacher" : "/parent");
+export type Profile = {
+  id: string;
+  role: Role;
+  full_name: string;
+  school_id: string | null;
+  username: string | null;
+  must_change_password: boolean;
+  /** الحساب نشط ومدرسته (إن وُجدت) نشطة */
+  active: boolean;
+};
+
+const HOME: Record<Role, string> = {
+  super_admin: "/admin",
+  school_admin: "/school",
+  teacher: "/teacher",
+  parent: "/parent",
+};
+export const homeFor = (role: Role) => HOME[role];
+
+export type ProfileRow = Omit<Profile, "active"> & { is_active: boolean; schools: { is_active: boolean } | null };
+
+/** يحسب «نشط» من الحساب ومدرسته — نفس منطق private.me_active() في القاعدة. */
+export function profileFromRow(row: ProfileRow): Profile {
+  const { is_active, schools, ...rest } = row;
+  return { ...rest, active: is_active && (row.school_id === null || schools?.is_active === true) };
+}
+
+export const PROFILE_COLUMNS = "id, role, full_name, school_id, username, must_change_password, is_active, schools(is_active)";
 
 /**
- * الملف الشخصي للمستخدم الحالي من قاعدة البيانات (المصدر الموثوق للدور).
+ * الملف الشخصي للمستخدم الحالي من قاعدة البيانات (المصدر الموثوق للدور والحالة).
  * مُخزَّن لمدة الطلب الواحد فقط.
  */
 export const getProfile = cache(async (): Promise<Profile | null> => {
@@ -18,14 +44,20 @@ export const getProfile = cache(async (): Promise<Profile | null> => {
   const uid = claims?.claims.sub;
   if (!uid) return null;
 
-  const { data } = await supabase.from("profiles").select("id, role, full_name").eq("id", uid).single();
-  return (data as Profile | null) ?? null;
+  const { data } = await supabase.from("profiles").select(PROFILE_COLUMNS).eq("id", uid).maybeSingle<ProfileRow>();
+  return data ? profileFromRow(data) : null;
 });
 
-/** يتأكد أن المستخدم مسجّل وبالدور المطلوب، وإلا يعيد توجيهه. */
-export async function requireRole(role: Role): Promise<Profile> {
+/**
+ * يتأكد أن المستخدم مسجّل، نشط، أنهى تغيير كلمة المرور الإجباري، وبالدور المطلوب؛ وإلا يعيد توجيهه.
+ * (proxy.ts يفحص الأمر نفسه في كل طلب؛ هذا فحص ثانٍ على الخادم.)
+ */
+export async function requireRole(role: Role | Role[]): Promise<Profile> {
   const profile = await getProfile();
-  if (!profile) redirect("/login");
-  if (profile.role !== role) redirect(homeFor(profile.role));
+  if (!profile) redirect(role === "parent" ? "/login?next=/parent" : "/login");
+  if (!profile.active) redirect("/login?error=inactive");
+  if (profile.must_change_password) redirect("/change-password");
+  const allowed = Array.isArray(role) ? role : [role];
+  if (!allowed.includes(profile.role)) redirect(homeFor(profile.role));
   return profile;
 }

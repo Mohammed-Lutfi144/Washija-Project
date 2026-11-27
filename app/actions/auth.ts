@@ -2,9 +2,14 @@
 
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { z } from "zod";
+import { clearLoginFailures, isLoginBlocked, recordLoginFailure } from "@/lib/accounts/rate-limit";
+import { passwordProblem } from "@/lib/accounts/password";
+import { usernameSchema, usernameToEmail } from "@/lib/accounts/username";
+import { homeFor, PROFILE_COLUMNS, profileFromRow, type ProfileRow, type Role } from "@/lib/auth";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
-import { getProfile, homeFor, type Role } from "@/lib/auth";
-import { fieldErrors, joinSchema, loginSchema, signupSchema } from "@/lib/validation";
+import { fieldErrors, joinSchema } from "@/lib/validation";
 
 export type FormState = {
   error?: string;
@@ -12,19 +17,13 @@ export type FormState = {
   message?: string;
 } | null;
 
-const DEMO_ACCOUNTS: Record<Role, string> = {
-  teacher: "teacher@demo.washeeja",
-  parent: "parent1@demo.washeeja",
-};
+/** رسالة عامة واحدة لا تكشف إن كان اسم المستخدم موجودًا (PLAN-ACCOUNTS 7). */
+const GENERIC_LOGIN_ERROR = "بيانات الدخول غير صحيحة.";
 
-function friendlyAuthError(message: string): string {
-  const m = message.toLowerCase();
-  if (m.includes("invalid login credentials")) return "البريد أو كلمة المرور غير صحيحة.";
-  if (m.includes("email not confirmed")) return "لم يُؤكَّد البريد بعد، افتح رسالة التأكيد في بريدك.";
-  if (m.includes("already registered") || m.includes("already been registered")) return "هذا البريد مسجّل مسبقًا، جرّب تسجيل الدخول.";
-  if (m.includes("rate limit")) return "محاولات كثيرة، انتظر قليلًا ثم حاول مجددًا.";
-  return "تعذّر إتمام العملية الآن، حاول مرة أخرى.";
-}
+const loginSchema = z.object({
+  username: usernameSchema,
+  password: z.string().min(1).max(200),
+});
 
 /** يسمح فقط بمسارات داخلية لتجنّب إعادة التوجيه لمواقع خارجية. */
 function safeNext(next: FormDataEntryValue | null): string | null {
@@ -32,58 +31,101 @@ function safeNext(next: FormDataEntryValue | null): string | null {
   return v.startsWith("/") && !v.startsWith("//") ? v : null;
 }
 
-async function redirectHome(next: string | null): Promise<never> {
-  const profile = await getProfile();
-  if (!profile) redirect("/login");
+async function clientIp(): Promise<string> {
+  const h = await headers();
+  return h.get("x-forwarded-for")?.split(",")[0]?.trim() || h.get("x-real-ip") || "unknown";
+}
+
+/** الدخول باسم المستخدم وكلمة المرور (المشرف الأعلى، مدير المدرسة، المعلم). */
+export async function signIn(_: FormState, formData: FormData): Promise<FormState> {
+  const parsed = loginSchema.safeParse({ username: formData.get("username") ?? "", password: formData.get("password") ?? "" });
+  if (!parsed.success) return { error: GENERIC_LOGIN_ERROR };
+  const { username, password } = parsed.data;
+
+  const ip = await clientIp();
+  if (isLoginBlocked(username, ip)) {
+    return { error: "محاولات كثيرة غير ناجحة. انتظر ربع ساعة ثم حاول مجددًا." };
+  }
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.auth.signInWithPassword({ email: usernameToEmail(username), password });
+  if (error || !data.user) {
+    recordLoginFailure(username, ip);
+    return { error: GENERIC_LOGIN_ERROR };
+  }
+
+  const { data: row } = await supabase.from("profiles").select(PROFILE_COLUMNS).eq("id", data.user.id).maybeSingle<ProfileRow>();
+  const profile = row ? profileFromRow(row) : null;
+  // أولياء الأمور يدخلون برابط الدعوة فقط، وحساب بلا ملف (تسجيل عام) لا صلاحية له
+  if (!profile || profile.role === "parent") {
+    await supabase.auth.signOut();
+    recordLoginFailure(username, ip);
+    return { error: GENERIC_LOGIN_ERROR };
+  }
+  if (!profile.active) {
+    await supabase.auth.signOut();
+    return { error: "هذا الحساب أو مدرسته موقوف حاليًا. تواصل مع الإدارة." };
+  }
+
+  clearLoginFailures(username);
+  if (profile.must_change_password) redirect("/change-password");
   const home = homeFor(profile.role);
+  const next = safeNext(formData.get("next"));
   redirect(next && next.startsWith(home) ? next : home);
 }
 
-export async function signIn(_: FormState, formData: FormData): Promise<FormState> {
-  const parsed = loginSchema.safeParse(Object.fromEntries(formData));
-  if (!parsed.success) return { fields: fieldErrors(parsed.error) };
+const DEMO_ACCOUNTS: Record<"teacher" | "parent", () => string> = {
+  teacher: () => usernameToEmail("demo.teacher"),
+  parent: () => "parent1@demo.washeeja",
+};
 
-  const supabase = await createClient();
-  const { error } = await supabase.auth.signInWithPassword(parsed.data);
-  if (error) return { error: friendlyAuthError(error.message) };
-
-  return redirectHome(safeNext(formData.get("next")));
-}
-
+/** الدخول التجريبي السريع بحسابات العرض (كلمة المرور من الخادم فقط). */
 export async function demoSignIn(formData: FormData): Promise<void> {
   const role: Role = formData.get("role") === "parent" ? "parent" : "teacher";
   const password = process.env.DEMO_PASSWORD;
   if (!password) redirect("/login?error=demo");
 
   const supabase = await createClient();
-  const { error } = await supabase.auth.signInWithPassword({ email: DEMO_ACCOUNTS[role], password });
+  const { error } = await supabase.auth.signInWithPassword({ email: DEMO_ACCOUNTS[role](), password });
   if (error) redirect("/login?error=demo");
 
   redirect(homeFor(role));
 }
 
-export async function signUp(_: FormState, formData: FormData): Promise<FormState> {
-  const parsed = signupSchema.safeParse(Object.fromEntries(formData));
-  if (!parsed.success) return { fields: fieldErrors(parsed.error) };
-  const { email, password, full_name, role } = parsed.data;
-
-  const origin = (await headers()).get("origin") ?? "";
-  const supabase = await createClient();
-  const { data, error } = await supabase.auth.signUp({
-    email,
-    password,
-    options: {
-      data: { role, full_name },
-      emailRedirectTo: `${origin}/auth/confirm`,
-    },
+const changeSchema = z
+  .object({ password: z.string(), confirm: z.string() })
+  .superRefine((v, ctx) => {
+    const problem = passwordProblem(v.password);
+    if (problem) ctx.addIssue({ code: "custom", path: ["password"], message: problem });
+    if (v.password !== v.confirm) ctx.addIssue({ code: "custom", path: ["confirm"], message: "كلمتا المرور غير متطابقتين" });
   });
-  if (error) return { error: friendlyAuthError(error.message) };
 
-  // إن كان تأكيد البريد مفعّلًا فلا جلسة بعد
-  if (!data.session) {
-    return { message: "أرسلنا رسالة تأكيد إلى بريدك، افتحها لإكمال التسجيل." };
+/** تغيير كلمة المرور (إجباري عند أول دخول، القسم 1.1). */
+export async function changePassword(_: FormState, formData: FormData): Promise<FormState> {
+  const parsed = changeSchema.safeParse({ password: formData.get("password") ?? "", confirm: formData.get("confirm") ?? "" });
+  if (!parsed.success) return { fields: fieldErrors(parsed.error) };
+
+  const supabase = await createClient();
+  const { data: claims } = await supabase.auth.getClaims();
+  const uid = claims?.claims.sub;
+  if (!uid) redirect("/login");
+
+  const { data: row } = await supabase.from("profiles").select(PROFILE_COLUMNS).eq("id", uid).maybeSingle<ProfileRow>();
+  const profile = row ? profileFromRow(row) : null;
+  if (!profile || !profile.active || profile.role === "parent") redirect("/login?error=inactive");
+
+  const { error } = await supabase.auth.updateUser({ password: parsed.data.password });
+  if (error) {
+    const same = /different from the old|same.*password/i.test(error.message);
+    return { fields: { password: same ? "اختر كلمة مرور مختلفة عن الحالية" : "تعذّر تغيير كلمة المرور الآن، حاول مرة أخرى." } };
   }
-  redirect(role === "parent" ? "/join" : "/teacher");
+
+  // العلم must_change_password لا يملك المستخدم تعديله (RLS)؛ يُرفع من الخادم بعد نجاح التغيير
+  const admin = createAdminClient();
+  await admin.from("profiles").update({ must_change_password: false }).eq("id", uid);
+  await admin.from("audit_log").insert({ actor_id: uid, school_id: profile.school_id, action: "password.change", target_type: "profile", target_id: uid });
+
+  redirect(homeFor(profile.role));
 }
 
 export async function signOut(): Promise<void> {

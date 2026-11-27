@@ -69,7 +69,10 @@ export type SeedStudent = {
   logs: SeedLog[];
 };
 
-export const DEMO_TEACHER = { email: "teacher@demo.washeeja", full_name: "أ. نورة" };
+/** حسابات العرض الإدارية: تدخل باسم المستخدم (PLAN-ACCOUNTS 1.1). أولياء الأمور ببريد داخلي فقط. */
+export const DEMO_TEACHER = { username: "demo.teacher", full_name: "أ. نورة" };
+export const DEMO_ADMIN = { username: "demo.admin", full_name: "أ. منى (مديرة مدرسة العرض)" };
+export const DEMO_SCHOOL = { name: "مدرسة العرض", city: "الرياض" };
 
 // ---------------------------------------------------------------------------
 // أدوات

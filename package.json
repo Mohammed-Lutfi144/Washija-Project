@@ -12,7 +12,8 @@
     "test:rls:live": "tsx --env-file=.env.local scripts/test-rls-live.mts",
     "check:contrast": "node scripts/check-contrast.mjs",
     "knowledge:load": "tsx --env-file=.env.local scripts/load-knowledge.ts",
-    "test:knowledge": "tsx scripts/test-knowledge.ts"
+    "test:knowledge": "tsx scripts/test-knowledge.ts",
+    "create-super-admin": "tsx --env-file=.env.local scripts/create-super-admin.ts"
   },
   "dependencies": {
     "@google/genai": "^3.6.1",

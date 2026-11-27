@@ -6,7 +6,7 @@ import { createClient } from "@supabase/supabase-js";
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL!, anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, pw = process.env.DEMO_PASSWORD!;
 let fails = 0; const check = (n: string, ok: boolean, d = "") => { if (!ok) fails++; console.log(`${ok ? "PASS" : "FAIL"}  ${n}${d ? "  — " + d : ""}`); };
 async function login(email: string) { const c = createClient(url, anon, { auth: { persistSession: false } }); const { error } = await c.auth.signInWithPassword({ email, password: pw }); if (error) throw error; return c; }
-const teacher = await login("teacher@demo.washeeja");
+const teacher = await login("demo.teacher@washijah-users.example");
 const t = await teacher.from("students").select("id, full_name");
 check("teacher sees 5 students", t.data?.length === 5, t.data?.map(s => s.full_name).join("، "));
 const other = t.data!.find(s => s.full_name === "ليان")!;

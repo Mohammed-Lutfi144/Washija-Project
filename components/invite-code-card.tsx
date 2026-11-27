@@ -11,8 +11,7 @@ export function InviteCodeCard({ code, studentName, highlight = false }: { code:
   // تُبنى عند الضغط فقط (window غير متاح أثناء العرض على الخادم)
   const buildMessage = () =>
     `السلام عليكم، يسعدنا متابعة يوم ${studentName} معكم عبر منصة وَشيجة.\n` +
-    `1) أنشئ حسابًا كولي أمر من الرابط: ${window.location.origin}/signup\n` +
-    `2) أدخل رمز الدعوة: ${code}`;
+    `بعد الدخول إلى ${window.location.origin} أدخلوا رمز الدعوة: ${code}`;
 
   async function copy(text: string, which: "code" | "message") {
     try {

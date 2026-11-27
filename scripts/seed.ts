@@ -2,15 +2,18 @@
  * تهيئة البيانات التجريبية في Supabase.
  * التشغيل: npm run seed   (يقرأ .env.local)
  *
- * - يحذف حسابات العرض السابقة (@demo.washeeja) وكل ما يتبعها (cascade) ثم يعيد إنشاءها.
- * - ينشئ: معلمًا، و5 طلاب، و5 أولياء أمور، و30 يومًا دراسيًا لكل طالب مع الأنشطة والتقارير الاحتياطية والاستجابات.
+ * يتطلب الهجرة 0004 (المدارس والأدوار الأربعة).
+ * - يحذف حسابات العرض السابقة (أولياء الأمور @demo.washeeja، و demo.teacher / demo.admin) وكل ما يتبعها ثم يعيد إنشاءها.
+ * - ينشئ «مدرسة العرض» (أو يعيد استخدامها)، ومديرة تجريبية (demo.admin)، ومعلمة (demo.teacher)،
+ *   و5 طلاب، و5 أولياء أمور، و30 يومًا دراسيًا لكل طالب مع الأنشطة والتقارير الاحتياطية والاستجابات.
  * - التقارير القديمة بمصدر fallback حتى لا تُستهلك حصة الذكاء الاصطناعي.
  */
 import { randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { buildFallbackReport } from "../lib/reports/fallback";
 import { extractYouTubeId } from "../lib/youtube";
-import { DEMO_TEACHER, generateSeed } from "./seed-data";
+import { usernameToEmail } from "../lib/accounts/username";
+import { DEMO_ADMIN, DEMO_SCHOOL, DEMO_TEACHER, generateSeed } from "./seed-data";
 
 const DEMO_DOMAIN = "@demo.washeeja";
 
@@ -43,7 +46,8 @@ async function deleteOldDemoUsers() {
   for (;;) {
     const { data, error } = await supabase.auth.admin.listUsers({ page, perPage: 200 });
     if (error) throw error;
-    ids.push(...data.users.filter((u) => u.email?.endsWith(DEMO_DOMAIN)).map((u) => u.id));
+    const staff = new Set([usernameToEmail(DEMO_TEACHER.username), usernameToEmail(DEMO_ADMIN.username)]);
+    ids.push(...data.users.filter((u) => u.email?.endsWith(DEMO_DOMAIN) || staff.has(u.email ?? "")).map((u) => u.id));
     if (data.users.length < 200) break;
     page++;
   }
@@ -54,12 +58,19 @@ async function deleteOldDemoUsers() {
   console.log(`• removed ${ids.length} previous demo account(s)`);
 }
 
-async function createUser(email: string, role: "teacher" | "parent", full_name: string) {
+/** الدور والمدرسة في app_metadata (لا يضبطه إلا مفتاح الخدمة)؛ منه يُنشأ الملف الشخصي. */
+async function createUser(
+  email: string,
+  role: "school_admin" | "teacher" | "parent",
+  full_name: string,
+  school_id: string,
+  username: string | null = null,
+) {
   const { data, error } = await supabase.auth.admin.createUser({
     email,
     password,
     email_confirm: true,
-    user_metadata: { role, full_name },
+    app_metadata: { role, full_name, school_id, username, must_change_password: false },
   });
   if (error || !data.user) {
     console.error(`✗ create ${email}:`, error);
@@ -77,8 +88,15 @@ async function insertChunked(table: string, rows: Record<string, unknown>[], siz
 async function main() {
   await deleteOldDemoUsers();
 
-  const teacherId = await createUser(DEMO_TEACHER.email, "teacher", DEMO_TEACHER.full_name);
-  console.log(`• teacher ${DEMO_TEACHER.email}`);
+  const { data: existingSchool } = await supabase.from("schools").select("id").eq("name", DEMO_SCHOOL.name).limit(1).maybeSingle();
+  const schoolId =
+    existingSchool?.id ?? (await must("school", supabase.from("schools").insert(DEMO_SCHOOL).select("id").single()))!.id;
+  console.log(`• school ${DEMO_SCHOOL.name}`);
+
+  await createUser(usernameToEmail(DEMO_ADMIN.username), "school_admin", DEMO_ADMIN.full_name, schoolId, DEMO_ADMIN.username);
+  console.log(`• school admin ${DEMO_ADMIN.username}`);
+  const teacherId = await createUser(usernameToEmail(DEMO_TEACHER.username), "teacher", DEMO_TEACHER.full_name, schoolId, DEMO_TEACHER.username);
+  console.log(`• teacher ${DEMO_TEACHER.username}`);
 
   const students = generateSeed(30);
   const logs: Record<string, unknown>[] = [];
@@ -87,7 +105,7 @@ async function main() {
   const responses: Record<string, unknown>[] = [];
 
   for (const s of students) {
-    const parentId = await createUser(s.parent.email, "parent", s.parent.full_name);
+    const parentId = await createUser(s.parent.email, "parent", s.parent.full_name, schoolId);
     const studentId = randomUUID();
 
     await must(
@@ -96,6 +114,8 @@ async function main() {
         id: studentId,
         teacher_id: teacherId,
         ...s.profile,
+        guardian_name: s.parent.full_name,
+        guardian_relation: s.parent.relation,
         enrollment_date: s.logs[0].log_date,
       }),
     );
