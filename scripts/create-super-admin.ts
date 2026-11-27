@@ -6,6 +6,7 @@
  * لا يطبع كلمة المرور أبدًا.
  */
 import { createClient } from "@supabase/supabase-js";
+import { createAccount } from "../lib/accounts/create";
 import { passwordProblem } from "../lib/accounts/password";
 import { normalizeUsername, USERNAME_RE, usernameToEmail } from "../lib/accounts/username";
 
@@ -53,23 +54,21 @@ async function main() {
     return;
   }
 
-  const { data, error } = await admin.auth.admin.createUser({
-    email: usernameToEmail(username),
-    password,
-    email_confirm: true,
-    app_metadata: { role: "super_admin", username, full_name: "المشرف الأعلى", must_change_password: false },
-  });
-  if (error || !data.user) {
-    console.error("✗ Could not create the super admin:", error?.message);
+  let id: string;
+  try {
+    id = await createAccount(admin, {
+      email: usernameToEmail(username),
+      password,
+      role: "super_admin",
+      full_name: "المشرف الأعلى",
+      school_id: null,
+      username,
+    });
+  } catch (e) {
+    console.error("✗ Could not create the super admin:", e instanceof Error ? e.message : e, "— is migration 0004 applied?");
     process.exit(1);
   }
-  const { data: profile } = await admin.from("profiles").select("role").eq("id", data.user.id).maybeSingle();
-  if (profile?.role !== "super_admin") {
-    console.error("✗ Profile was not created — is migration 0004 applied?");
-    await admin.auth.admin.deleteUser(data.user.id);
-    process.exit(1);
-  }
-  await admin.from("audit_log").insert({ actor_id: data.user.id, action: "super_admin.create", target_type: "profile", target_id: data.user.id, meta: { via: "script" } });
+  await admin.from("audit_log").insert({ actor_id: id, action: "super_admin.create", target_type: "profile", target_id: id, meta: { via: "script" } });
   console.log(`✓ Super admin "${username}" created. Log in at /login with this username.`);
 }
 

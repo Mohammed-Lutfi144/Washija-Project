@@ -12,8 +12,10 @@ import { randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { buildFallbackReport } from "../lib/reports/fallback";
 import { extractYouTubeId } from "../lib/youtube";
+import { createAccount } from "../lib/accounts/create";
 import { usernameToEmail } from "../lib/accounts/username";
-import { DEMO_ADMIN, DEMO_SCHOOL, DEMO_TEACHER, generateSeed } from "./seed-data";
+import { runRulesForStudent } from "../lib/patterns/rules";
+import { DEMO_ADMIN, DEMO_SCHOOL, DEMO_TEACHER, generateSeed, type SeedLog } from "./seed-data";
 
 const DEMO_DOMAIN = "@demo.washeeja";
 
@@ -58,7 +60,7 @@ async function deleteOldDemoUsers() {
   console.log(`• removed ${ids.length} previous demo account(s)`);
 }
 
-/** الدور والمدرسة في app_metadata (لا يضبطه إلا مفتاح الخدمة)؛ منه يُنشأ الملف الشخصي. */
+/** حساب + ملفه الشخصي (الدور والمدرسة) عبر createAccount المشتركة. */
 async function createUser(
   email: string,
   role: "school_admin" | "teacher" | "parent",
@@ -66,17 +68,12 @@ async function createUser(
   school_id: string,
   username: string | null = null,
 ) {
-  const { data, error } = await supabase.auth.admin.createUser({
-    email,
-    password,
-    email_confirm: true,
-    app_metadata: { role, full_name, school_id, username, must_change_password: false },
-  });
-  if (error || !data.user) {
-    console.error(`✗ create ${email}:`, error);
+  try {
+    return await createAccount(supabase, { email, password, role, full_name, school_id, username });
+  } catch (e) {
+    console.error(`✗ create ${email}:`, e instanceof Error ? e.message : e);
     process.exit(1);
   }
-  return data.user.id;
 }
 
 async function insertChunked(table: string, rows: Record<string, unknown>[], size = 200) {
@@ -103,6 +100,7 @@ async function main() {
   const activities: Record<string, unknown>[] = [];
   const reports: Record<string, unknown>[] = [];
   const responses: Record<string, unknown>[] = [];
+  const seeded: Record<string, { studentId: string; logs: (SeedLog & { id: string })[] }> = {};
 
   for (const s of students) {
     const parentId = await createUser(s.parent.email, "parent", s.parent.full_name, schoolId);
@@ -124,8 +122,10 @@ async function main() {
       supabase.from("guardian_links").insert({ student_id: studentId, parent_id: parentId, relation: s.parent.relation }),
     );
 
+    seeded[s.key] = { studentId, logs: [] };
     s.logs.forEach((l, idx) => {
       const logId = randomUUID();
+      seeded[s.key].logs.push({ ...l, id: logId });
       const activityId = randomUUID();
       const isLast = idx === s.logs.length - 1;
       const sentAt = `${l.log_date}T12:30:00Z`;
@@ -183,12 +183,84 @@ async function main() {
   await insertChunked("reports", reports);
   await insertChunked("activity_responses", responses);
 
+  await seedPatternsAndAlerts(seeded);
+
   const codes = await must(
     "invite codes",
     supabase.from("students").select("full_name, invite_code").eq("teacher_id", teacherId),
   );
   console.log(`\n✓ seeded ${logs.length} logs, ${activities.length} activities, ${reports.length} reports, ${responses.length} responses`);
   console.table(codes);
+}
+
+type Ev = { date: string; log_id: string; quote: string };
+const ev = (logs: (SeedLog & { id: string })[], pick: (l: SeedLog) => string | null | undefined): Ev[] =>
+  logs.flatMap((l) => {
+    const q = pick(l);
+    return q ? [{ date: l.log_date, log_id: l.id, quote: q }] : [];
+  });
+
+/**
+ * أنماط وتنبيهات جاهزة للعرض دون استدعاء Gemini (لا تُستهلك الحصة):
+ *  - لسامي: نمطان معتمدان (المطابقة البصرية، أثر النشاط الحركي) ونمط معلّق (بداية الأسبوع)،
+ *    وأدلتها من سجلاته المزروعة نفسها.
+ *  - تنبيهان من القواعد الثابتة الحقيقية على البيانات المزروعة (عمر: 3 أنشطة «لم يتم»، ريم: «لم أفهم» متكرر).
+ */
+async function seedPatternsAndAlerts(seeded: Record<string, { studentId: string; logs: (SeedLog & { id: string })[] }>) {
+  const sami = seeded.sami;
+  const all = sami.logs;
+  const first = all[0].log_date;
+  const last = all.at(-1)!.log_date;
+  const visual = ev(all, (l) => (l.strengths_today && /مطابق|طابق/.test(l.strengths_today) ? l.strengths_today : null));
+  const motor = ev(all, (l) => (l.behavior_notes.includes("الترامبولين") ? "بعد نشاط القفز على الترامبولين هدأ وجلس للعمل بتركيز أطول" : null));
+  const sunday = ev(all, (l) => (new Date(`${l.log_date}T00:00:00Z`).getUTCDay() === 0 ? l.behavior_notes.split(".")[0] : null));
+  const base = { student_id: sami.studentId, period_start: first, period_end: last, scope: "longterm" };
+  const range = (e: Ev[]) => ({ first_seen: e[0].date, last_seen: e.at(-1)!.date, occurrences: 3 });
+
+  await must(
+    "patterns",
+    supabase.from("patterns").insert([
+      {
+        ...base,
+        ...range(visual),
+        category: "strength",
+        title: "سامي يبرع في المطابقة البصرية",
+        description: "يُنهي سامي مهام مطابقة الصور والأشكال بسرعة ودقة لافتة منذ بداية المتابعة، ويمكن البناء على هذه القوة في تعليم مهارات جديدة.",
+        evidence: visual,
+        confidence: 0.95,
+        is_persistent: true,
+        status: "approved",
+      },
+      {
+        ...base,
+        ...range(motor),
+        category: "behavior",
+        title: "النشاط الحركي يساعد سامي على الهدوء والتركيز",
+        description: "بعد القفز على الترامبولين أو اللعب الحركي يهدأ سامي ويجلس للعمل بتركيز أطول؛ يفيد تقديم نشاط حركي قصير قبل مهام الجلوس.",
+        evidence: motor,
+        confidence: 0.93,
+        is_persistent: true,
+        status: "approved",
+      },
+      {
+        ...base,
+        ...range(sunday),
+        occurrences: 1,
+        category: "behavior",
+        title: "صعوبة في التركيز والانتقال بداية الأسبوع",
+        description: "يتكرر تشتت سامي وصعوبة الانتقال بين الأنشطة يوم الأحد مقارنة ببقية الأيام؛ قد يساعد التمهيد بجدول الصور قبل بداية الأسبوع.",
+        evidence: sunday,
+        confidence: 0.88,
+        is_persistent: false,
+        status: "pending",
+      },
+    ]),
+  );
+  console.log(`• patterns for سامي: 2 approved, 1 pending (evidence ${visual.length}/${motor.length}/${sunday.length} logs)`);
+
+  let alerts = 0;
+  for (const { studentId } of Object.values(seeded)) alerts += (await runRulesForStudent(supabase, studentId)).length;
+  console.log(`• alerts from fixed rules: ${alerts}`);
 }
 
 main().catch((e) => {

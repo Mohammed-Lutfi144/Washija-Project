@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "seed": "tsx --env-file=.env.local scripts/seed.ts",
+    "seed": "tsx --conditions=react-server --env-file=.env.local scripts/seed.ts",
     "test:rls": "tsx scripts/test-rls.ts",
     "test:rls:live": "tsx --env-file=.env.local scripts/test-rls-live.mts",
     "check:contrast": "node scripts/check-contrast.mjs",
