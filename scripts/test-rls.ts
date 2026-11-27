@@ -241,6 +241,57 @@ async function main() {
   check("super admin still sees the suspended school", count(await as(ids.superAdmin, "select id from schools where id = $1", [schoolA])) === 1);
   await db.query("update schools set is_active = true where id = $1", [schoolA]);
 
+  // ================= إحصاءات المدرسة ونقل الطلاب (0006) =================
+  section = "school_stats";
+  type Dash = { students: number; teachers: number; documented_days: number; documentation_rate: number | null; weekly: unknown[] } | null;
+  const dash = async (uid: string, teacher: string | null = null) =>
+    (await as<{ d: Dash }>(uid, "select school_dashboard($1) as d", [teacher])).rows[0]?.d ?? null;
+  // سجل في يوم دراسي حديث (ضمن النافذة) لطالب في المدرسة أ
+  // طلاب الاختبار بدأت متابعتهم قبل شهر (الافتراضي اليوم يُخرج الأيام السابقة من النافذة، وهو السلوك الصحيح)
+  await db.query("update students set enrollment_date = current_date - 30");
+  const recent = (await one<{ d: string }>("select max(d)::text as d from private.school_days(private.riyadh_today() - 7, private.riyadh_today() - 1) d"))!.d;
+  await db.query("insert into daily_logs (student_id, teacher_id, log_date, learned_today, behavior_notes) values ($1, $2, $3, 'نص سري', 'نص سري')", [s2.id, ids.teacherA, recent]);
+
+  const dA = await dash(ids.adminA);
+  check("admin A dashboard: own school counts only", dA?.students === 3 && dA?.teachers === 2, JSON.stringify({ s: dA?.students, t: dA?.teachers }));
+  check("admin A dashboard counts a documented recent day", (dA?.documented_days ?? 0) >= 1 && dA?.documentation_rate !== null);
+  check("dashboard returns aggregates only (no text)", !JSON.stringify(dA).includes("نص سري") && !JSON.stringify(dA).includes("سري"));
+  check("admin B dashboard: school B only", (await dash(ids.adminB))?.students === 1);
+  check("teacher gets nothing from school_dashboard", (await dash(ids.teacherA)) === null);
+  check("parent gets nothing from school_dashboard", (await dash(ids.parent1)) === null);
+  check("super admin gets nothing from school_dashboard", (await dash(ids.superAdmin)) === null);
+  check("admin A cannot get a school B teacher's dashboard", (await dash(ids.adminA, ids.teacherB)) === null);
+  check("admin A can get own teacher's dashboard", (await dash(ids.adminA, ids.teacherA))?.students === 3);
+
+  const tsA = await as<{ teacher_id: string }>(ids.adminA, "select * from school_teacher_stats()");
+  check("school_teacher_stats: admin A sees own 2 teachers", count(tsA) === 2 && tsA.rows.every((r) => [ids.teacherA, ids.teacherA2].includes(r.teacher_id)));
+  check("school_teacher_stats: admin B sees only school B", count(await as(ids.adminB, "select * from school_teacher_stats()")) === 1);
+  check("school_teacher_stats: teacher gets no rows", count(await as(ids.teacherA, "select * from school_teacher_stats()")) === 0);
+  check("school_teacher_stats: other school's teacher id → no rows", count(await as(ids.adminA, "select * from school_teacher_stats($1)", [ids.teacherB])) === 0);
+
+  const ss = await as<Record<string, unknown>>(ids.adminA, "select * from school_students_status()");
+  check("school_students_status: own school's 3 students", count(ss) === 3);
+  check("school_students_status: no health notes or record text", !Object.keys(ss.rows[0] ?? {}).some((k) => /health|notes|learned|behavior/.test(k)) && !JSON.stringify(ss.rows).includes("سري"));
+  check("school_students_status: teacher gets no rows", count(await as(ids.teacherA, "select * from school_students_status()")) === 0);
+  check("admin still cannot read daily_logs directly", count(await as(ids.adminA, "select * from daily_logs")) === 0);
+
+  section = "transfer";
+  check("admin B cannot transfer school A students", !!(await as(ids.adminB, "select transfer_students($1, $2)", [ids.teacherA, ids.teacherA2])).error);
+  check("teacher cannot call transfer_students", !!(await as(ids.teacherA, "select transfer_students($1, $2)", [ids.teacherA, ids.teacherA2])).error);
+  check("cannot transfer to a teacher in another school", !!(await as(ids.adminA, "select transfer_students($1, $2)", [ids.teacherA, ids.teacherB])).error);
+  check("teacher still cannot change teacher_id directly", count(await as(ids.teacherA, "update students set teacher_id = $2 where id = $1 returning id", [s1.id, ids.teacherA2])) === 0);
+  await db.query("update profiles set is_active = false where id = $1", [ids.teacherA2]);
+  check("cannot transfer to a suspended teacher", (await as(ids.adminA, "select transfer_students($1, $2)", [ids.teacherA, ids.teacherA2])).error?.includes("target_teacher_unavailable") ?? false);
+  await db.query("update profiles set is_active = true where id = $1", [ids.teacherA2]);
+  const moved = await as<{ n: number }>(ids.adminA, "select transfer_students($1, $2, $3) as n", [ids.teacherA, ids.teacherA2, [s1.id]]);
+  check("admin A transfers one chosen student", moved.rows[0]?.n === 1, moved.error ?? "");
+  check("receiving teacher now sees the student", count(await as(ids.teacherA2, "select id from students where id = $1", [s1.id])) === 1);
+  check("previous teacher no longer sees the student", count(await as(ids.teacherA, "select id from students where id = $1", [s1.id])) === 0);
+  check("receiving teacher sees the student's history", count(await as(ids.teacherA2, "select id from daily_logs where student_id = $1", [s1.id])) >= 1);
+  const allMoved = await as<{ n: number }>(ids.adminA, "select transfer_students($1, $2) as n", [ids.teacherA, ids.teacherA2]);
+  check("transfer all remaining students", allMoved.rows[0]?.n === 2 && count(await as(ids.teacherA, "select id from students")) === 0);
+  check("transfer is recorded in audit_log", (await one<{ n: number }>("select count(*)::int n from audit_log where action = 'students.transfer'"))!.n === 2);
+
   // ================= مجهول الهوية =================
   section = "anon";
   for (const t of ["students", "schools", "profiles", "parent_invites"]) {

@@ -14,6 +14,7 @@ export const AUDIT_LABELS: Record<string, string> = {
   "super_admin.create": "إنشاء المشرف الأعلى",
   "invite.create": "إنشاء رابط دعوة",
   "invite.redeem": "استخدام رابط دعوة",
+  "students.transfer": "نقل طلاب إلى معلم آخر",
 };
 
 export type AuditEntry = {

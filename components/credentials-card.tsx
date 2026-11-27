@@ -42,7 +42,7 @@ export function CredentialsCard({ c, title }: { c: Credentials; title: string })
   const [copiedAll, setCopiedAll] = useState(false);
   const message =
     `السلام عليكم ${c.fullName}،\n` +
-    `أُنشئ حسابك في وَشيجة لإدارة ${c.schoolName}.\n` +
+    `أُنشئ حسابك في وَشيجة ${c.purpose ?? `لإدارة ${c.schoolName}`}.\n` +
     `رابط الدخول: ${c.loginUrl}\n` +
     `اسم المستخدم: ${c.username}\n` +
     `كلمة المرور المؤقتة: ${c.password}\n` +

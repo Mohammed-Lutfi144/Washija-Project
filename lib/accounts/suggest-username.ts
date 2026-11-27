@@ -13,16 +13,17 @@ function translit(word: string): string {
   return [...w].map((ch) => MAP[ch] ?? (/[a-z0-9]/i.test(ch) ? ch.toLowerCase() : "")).join("");
 }
 
-/** «مدرسة النور الأهلية» → «alnwr.alahlya.admin» (≤ 24 خانة، يطابق USERNAME_RE). */
+/** «مدرسة النور الأهلية» → «alnwr.alahlya.admin»، و«نورة السالم» (دون لاحقة) → «nwra.alsalm» (≤ 24 خانة). */
 export function suggestUsername(name: string, suffix = "admin"): string {
   const words = name
     .split(/\s+/)
     .filter((w) => w && !SKIP.has(w))
     .map(translit)
     .filter(Boolean);
-  const room = 24 - suffix.length - 1;
+  const room = suffix ? 24 - suffix.length - 1 : 24;
   let base = words.join(".").replace(/\.+/g, ".").replace(/^\.|\.$/g, "").slice(0, room).replace(/\.$/, "");
-  if (base.length < 3) base = "school";
-  const u = `${base}.${suffix}`;
-  return USERNAME_RE.test(u) ? u : `school.${suffix}`;
+  if (base.length < 3) base = suffix ? "school" : "user";
+  const u = suffix ? `${base}.${suffix}` : base;
+  if (USERNAME_RE.test(u)) return u;
+  return suffix ? `school.${suffix}` : "user.new";
 }

@@ -11,7 +11,15 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { fieldErrors } from "@/lib/validation";
 
 /** بيانات الدخول تُعاد مرة واحدة إلى الشاشة فقط: لا تُخزَّن ولا تُسجَّل ولا توضع في رابط. */
-export type Credentials = { loginUrl: string; username: string; password: string; fullName: string; schoolName: string };
+export type Credentials = {
+  loginUrl: string;
+  username: string;
+  password: string;
+  fullName: string;
+  schoolName: string;
+  /** وصف الحساب في رسالة المشاركة؛ الافتراضي «لإدارة {المدرسة}» */
+  purpose?: string;
+};
 
 export type CreateState =
   | { ok: true; schoolId: string; credentials: Credentials }
