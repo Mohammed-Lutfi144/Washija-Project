@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { BookOpenCheck, CheckCheck, GraduationCap, HeartHandshake, NotebookPen, School, UserRoundX, Users } from "lucide-react";
 import { ResponsesDistribution, WeeklyDocumentationChart } from "@/components/charts/school-charts";
-import { SchoolTeachersTable } from "@/components/school-teachers-table";
+import { SchoolTeachersSummary } from "@/components/school-teachers-summary";
 import { StatsUnavailable } from "@/components/stats-unavailable";
 import { Card } from "@/components/ui/card";
 import { countNoun, STUDENTS } from "@/lib/arabic";
@@ -118,13 +118,7 @@ export default async function SchoolHome() {
         <ResponsesDistribution a={d.activities} />
       </div>
 
-      <section>
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-lg font-semibold">المعلمون</h2>
-          <Link href="/school/teachers/new" className="text-sm text-primary hover:underline">إضافة معلم</Link>
-        </div>
-        <SchoolTeachersTable rows={teachers.data ?? []} />
-      </section>
+      <SchoolTeachersSummary rows={teachers.data ?? []} />
     </div>
   );
 }
