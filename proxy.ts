@@ -1,8 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
+import { AUTH_CTX_HEADER, PROFILE_COLUMNS, rowIsActive, signAuthContext, type ProfileRow, type Role } from "@/lib/auth-context";
 import { perfFetch, perfLog, serverTiming } from "@/lib/perf";
-
-type Role = "super_admin" | "school_admin" | "teacher" | "parent";
 
 const AREA: Record<Role, string> = {
   super_admin: "/admin",
@@ -78,6 +77,17 @@ async function route(request: NextRequest, timing: Record<string, number>) {
     return res;
   };
 
+  /** متابعة الطلب: ترويسة السياق الموقّعة (أو حذف أي ترويسة بالاسم نفسه أرسلها العميل) + ملفات الجلسة المحدّثة */
+  const pass = (row?: ProfileRow) => {
+    const headers = new Headers(request.headers);
+    const ctx = row ? signAuthContext(row) : null;
+    if (ctx) headers.set(AUTH_CTX_HEADER, ctx);
+    else headers.delete(AUTH_CTX_HEADER);
+    const res = NextResponse.next({ request: { headers } });
+    response.cookies.getAll().forEach((c) => res.cookies.set(c));
+    return res;
+  };
+
   const area = areaOf(pathname);
   const isLogin = pathname === "/login";
   const isChange = pathname === "/change-password";
@@ -87,32 +97,32 @@ async function route(request: NextRequest, timing: Record<string, number>) {
     if (area === "parent") return redirectTo("/parent-access");
     if (area) return redirectTo("/login", { next: pathname });
     if (isChange) return redirectTo("/login");
-    return response;
+    return pass();
   }
 
   t = performance.now();
   const { data: p } = await supabase
     .from("profiles")
-    .select("role, is_active, school_id, must_change_password, schools(is_active)")
+    .select(PROFILE_COLUMNS)
     .eq("id", uid)
-    .maybeSingle<{ role: Role; is_active: boolean; school_id: string | null; must_change_password: boolean; schools: { is_active: boolean } | null }>();
+    .maybeSingle<ProfileRow>();
 
   timing.role = performance.now() - t;
-  const active = !!p && p.is_active && (p.school_id === null || p.schools?.is_active === true);
+  const active = !!p && rowIsActive(p);
   if (!p || !active) {
     // حساب موقوف أو بلا ملف (تسجيل عام): إنهاء الجلسة فورًا
     await supabase.auth.signOut();
-    if (isLogin) return response;
+    if (isLogin) return pass();
     return redirectTo("/login", { error: "inactive" });
   }
 
   const home = AREA[p.role];
   if (p.must_change_password && p.role !== "parent") {
-    return isChange ? response : redirectTo("/change-password");
+    return isChange ? pass(p) : redirectTo("/change-password");
   }
   if (isChange || isLogin) return redirectTo(home);
   if (area && area !== p.role) return redirectTo(home);
-  return response;
+  return pass(p);
 }
 
 export const config = {

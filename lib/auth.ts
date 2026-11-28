@@ -1,10 +1,12 @@
 import "server-only";
 import { cache } from "react";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { AUTH_CTX_HEADER, PROFILE_COLUMNS, rowIsActive, verifyAuthContext, type ProfileRow, type Role } from "@/lib/auth-context";
 import { perfLog } from "@/lib/perf";
 import { createClient } from "@/lib/supabase/server";
 
-export type Role = "super_admin" | "school_admin" | "teacher" | "parent";
+export { PROFILE_COLUMNS, type ProfileRow, type Role };
 
 export type Profile = {
   id: string;
@@ -25,19 +27,17 @@ const HOME: Record<Role, string> = {
 };
 export const homeFor = (role: Role) => HOME[role];
 
-export type ProfileRow = Omit<Profile, "active"> & { is_active: boolean; schools: { is_active: boolean } | null };
-
 /** يحسب «نشط» من الحساب ومدرسته — نفس منطق private.me_active() في القاعدة. */
 export function profileFromRow(row: ProfileRow): Profile {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const { is_active, schools, ...rest } = row;
-  return { ...rest, active: is_active && (row.school_id === null || schools?.is_active === true) };
+  return { ...rest, active: rowIsActive(row) };
 }
 
-export const PROFILE_COLUMNS = "id, role, full_name, school_id, username, must_change_password, is_active, schools(is_active)";
-
 /**
- * الملف الشخصي للمستخدم الحالي من قاعدة البيانات (المصدر الموثوق للدور والحالة).
- * مُخزَّن لمدة الطلب الواحد فقط.
+ * الملف الشخصي للمستخدم الحالي (المصدر الموثوق للدور والحالة)، مُخزَّن لمدة الطلب الواحد فقط.
+ * proxy.ts قرأه من القاعدة لهذا الطلب نفسه ومرّره في ترويسة موقّعة (lib/auth-context)؛
+ * تُقبل فقط إن طابق توقيعها ومعرّف المستخدم في JWT المتحقق منه، وإلا يُقرأ من القاعدة.
  */
 export const getProfile = cache(async (): Promise<Profile | null> => {
   const supabase = await createClient();
@@ -47,6 +47,9 @@ export const getProfile = cache(async (): Promise<Profile | null> => {
   perfLog("page", "auth.getClaims", at, performance.now() - t0);
   const uid = claims?.claims.sub;
   if (!uid) return null;
+
+  const fromProxy = verifyAuthContext((await headers()).get(AUTH_CTX_HEADER), uid);
+  if (fromProxy) return profileFromRow(fromProxy);
 
   const { data } = await supabase.from("profiles").select(PROFILE_COLUMNS).eq("id", uid).maybeSingle<ProfileRow>();
   return data ? profileFromRow(data) : null;
