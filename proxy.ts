@@ -25,7 +25,8 @@ function areaOf(pathname: string): Role | null {
  *  - يقرأ الملف الشخصي من القاعدة (الدور، الإيقاف، إيقاف المدرسة، تغيير كلمة المرور الإجباري)،
  *  - يوجّه كل دور إلى منطقته ويمنع الدخول بين المناطق.
  * الحماية الفعلية للبيانات تبقى عبر RLS؛ هذا خط الدفاع الأول للتنقل.
- * لا يعترض /i/* و /video و /.well-known/* و /parent-access (خارج matcher).
+ * لا يعترض /i/* و /video و /.well-known/* و /parent-access و /manifest.webmanifest و /sw.js و /offline.html (خارج matcher).
+ * /start داخل matcher لتحديث الجلسة فقط: ليس منطقة محمية، فيمرّ بلا تسجيل دخول.
  */
 export async function proxy(request: NextRequest) {
   const t0 = performance.now();
@@ -120,7 +121,8 @@ async function route(request: NextRequest, timing: Record<string, number>) {
   if (p.must_change_password && p.role !== "parent") {
     return isChange ? pass(p) : redirectTo("/change-password");
   }
-  if (isChange || isLogin) return redirectTo(home);
+  // /start (بداية التطبيق): صاحب الجلسة إلى منطقته مباشرة (307 قبل أي عرض)
+  if (isChange || isLogin || pathname === "/start") return redirectTo(home);
   if (area && area !== p.role) return redirectTo(home);
   return pass(p);
 }
@@ -133,6 +135,7 @@ export const config = {
     "/parent/:path*",
     "/join",
     "/login",
+    "/start",
     "/change-password",
   ],
 };

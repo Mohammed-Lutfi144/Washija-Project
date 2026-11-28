@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#C2386F" />
+    <meta name="robots" content="noindex" />
+    <title>لا يوجد اتصال — وَشيجة</title>
+    <style>
+      html, body { margin: 0; height: 100%; }
+      body {
+        display: flex; flex-direction: column; align-items: center;
+        background: #fff9fb; color: #2e2330;
+        font-family: "IBM Plex Sans Arabic", system-ui, "Segoe UI", Tahoma, sans-serif;
+      }
+      header { width: 100%; background: #ffc6da; height: 96px; }
+      main {
+        margin-top: -48px; width: calc(100% - 32px); max-width: 420px; box-sizing: border-box;
+        background: #fff; border: 1px solid #f3dce6; border-radius: 16px; padding: 28px 24px; text-align: center;
+      }
+      .dot { width: 56px; height: 56px; border-radius: 50%; background: #ffeaf2; margin: 0 auto 16px; display: grid; place-items: center; }
+      h1 { font-size: 22px; margin: 0 0 8px; }
+      p { margin: 0 0 24px; line-height: 1.7; color: #7c6f80; }
+      button {
+        width: 100%; height: 52px; border: 0; border-radius: 12px; cursor: pointer;
+        background: #c2386f; color: #fff; font: inherit; font-size: 17px; font-weight: 600;
+      }
+    </style>
+  </head>
+  <body>
+    <header></header>
+    <main>
+      <div class="dot" aria-hidden="true">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#c2386f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 20h.01" /><path d="M8.5 16.43a5 5 0 0 1 7 0" /><path d="M5 12.86a10 10 0 0 1 5.17-2.69" /><path d="M19 12.86a10 10 0 0 0-2.01-1.53" /><path d="M2 8.82a15 15 0 0 1 4.18-2.65" /><path d="M10.66 5c4.01-.36 8.14.9 11.34 3.76" /><path d="m2 2 20 20" />
+        </svg>
+      </div>
+      <h1>لا يوجد اتصال بالإنترنت</h1>
+      <p>تأكدوا من اتصال الجوال بالإنترنت، ثم حاولوا مرة أخرى.</p>
+      <button type="button" onclick="location.reload()">إعادة المحاولة</button>
+    </main>
+  </body>
+</html>

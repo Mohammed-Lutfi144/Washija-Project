@@ -5,6 +5,7 @@ import { connection } from "next/server";
 import { Compass, HeartHandshake, LinkIcon } from "lucide-react";
 import { redeemInvite } from "@/app/actions/invites";
 import { AuthShell, FormNotice } from "@/components/auth-shell";
+import { InstallAppBanner } from "@/components/pwa";
 import { SubmitButton } from "@/components/submit-button";
 import { lookupInvite } from "@/lib/invites";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -66,6 +67,7 @@ async function Invite({ params, searchParams }: { params: Promise<{ token: strin
         <Compass className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
         لتبقوا داخلين دائمًا، افتحوا الرابط من متصفح الجوال (مثل Chrome أو Safari) لا من داخل واتساب. الرابط يعمل مرة واحدة.
       </p>
+      <InstallAppBanner className="mt-5" />
     </AuthShell>
   );
 }

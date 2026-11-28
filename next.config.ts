@@ -27,6 +27,11 @@ const nextConfig: NextConfig = {
           { key: "Cache-Control", value: "no-store" },
         ],
       },
+      {
+        // Service Worker: يُتحقق من نسخته في كل مرة حتى يصل التحديث فورًا
+        source: "/sw.js",
+        headers: [{ key: "Cache-Control", value: "no-cache, no-store, must-revalidate" }],
+      },
     ];
   },
   // رابط فيديو العرض. مؤقت (307) حتى يمكن تغييره دون أن تحفظه المتصفحات.
