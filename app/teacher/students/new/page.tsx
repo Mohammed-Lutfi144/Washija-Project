@@ -13,10 +13,10 @@ export default async function NewStudentPage() {
     <div className="mx-auto max-w-2xl">
       <BackLink href="/teacher">طلابي</BackLink>
       <h1 className="text-2xl font-bold">إضافة طالب</h1>
-      <p className="mt-1 mb-6 text-muted">الحقول الإلزامية: الاسم وتاريخ الميلاد ونوع الاحتياج. يمكنك إكمال الباقي لاحقًا.</p>
+      <p className="mt-1 mb-6 text-muted">الأساسي: الاسم وتاريخ الميلاد ونوع الاحتياج واسم ولي الأمر وصلته. بعد الحفظ تشارك رابط دخول ولي الأمر عبر واتساب.</p>
       <StudentForm
         action={createStudent}
-        submitLabel="حفظ الطالب وإنشاء رمز الدعوة"
+        submitLabel="حفظ الطالب ودعوة ولي الأمر"
         initial={{
           full_name: "",
           birth_date: "",
@@ -31,6 +31,8 @@ export default async function NewStudentPage() {
           triggers: null,
           sensory_notes: null,
           health_notes: null,
+          guardian_name: null,
+          guardian_relation: null,
         }}
       />
     </div>

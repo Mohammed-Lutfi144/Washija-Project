@@ -12,7 +12,7 @@ export default async function EditStudentPage({ params }: PageProps<"/teacher/st
   const supabase = await createClient();
   const { data: s } = await supabase
     .from("students")
-    .select("full_name, birth_date, gender, enrollment_date, need_type, need_level, communication_mode, iep_goals, strengths, interests, triggers, sensory_notes, health_notes")
+    .select("full_name, birth_date, gender, enrollment_date, need_type, need_level, communication_mode, iep_goals, strengths, interests, triggers, sensory_notes, health_notes, guardian_name, guardian_relation")
     .eq("id", id)
     .maybeSingle();
   if (!s) notFound();

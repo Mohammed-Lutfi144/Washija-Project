@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { AppHeader, PageSkeleton } from "@/components/app-header";
 import { ParentNav, ParentNavBar } from "@/components/parent-nav";
+import { ParentPing } from "@/components/parent-ping";
 import { requireRole } from "@/lib/auth";
 
 async function ParentGate({ children }: { children: React.ReactNode }) {
@@ -11,7 +12,9 @@ async function ParentGate({ children }: { children: React.ReactNode }) {
 export default function ParentLayout({ children }: LayoutProps<"/parent">) {
   return (
     <div className="flex flex-1 flex-col">
-      <AppHeader home="/parent" />
+      {/* جلسة ولي الأمر دائمة (PLAN-ACCOUNTS 4-ب): لا زر خروج في واجهته */}
+      <AppHeader home="/parent" signOut={false} />
+      <ParentPing />
       {/* usePathname بيانات طلب: الغلاف يعرض الشريط نفسه دون تحديد إلى أن يُعرف المسار */}
       <Suspense fallback={<ParentNavBar path="" />}>
         <ParentNav />

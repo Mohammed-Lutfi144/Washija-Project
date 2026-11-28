@@ -54,7 +54,7 @@ export const getProfile = cache(async (): Promise<Profile | null> => {
  */
 export async function requireRole(role: Role | Role[]): Promise<Profile> {
   const profile = await getProfile();
-  if (!profile) redirect(role === "parent" ? "/login?next=/parent" : "/login");
+  if (!profile) redirect(role === "parent" ? "/parent-access" : "/login");
   if (!profile.active) redirect("/login?error=inactive");
   if (profile.must_change_password) redirect("/change-password");
   const allowed = Array.isArray(role) ? role : [role];

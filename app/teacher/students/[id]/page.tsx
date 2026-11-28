@@ -1,14 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { CheckCheck, Eye, EyeOff, PenLine, Pencil, PlayCircle, Users } from "lucide-react";
+import { CheckCheck, Eye, EyeOff, PenLine, Pencil, PlayCircle } from "lucide-react";
 import { analyzeNow, reviewPattern } from "@/app/actions/patterns";
 import { AlertList, type AlertRow } from "@/components/alert-list";
 import { AnalyzeButton } from "@/components/analyze-button";
 import { BackLink } from "@/components/back-link";
 import { BehaviorChart, ReasonsChart, WeeklyResponsesChart } from "@/components/charts/student-charts";
 import { PatternCard, type PatternView } from "@/components/pattern-card";
-import { InviteCodeCard } from "@/components/invite-code-card";
+import { GuardianStatusCard } from "@/components/guardian-status-card";
 import { ResponseBadge } from "@/components/response-badge";
 import { buttonClasses } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -16,6 +16,8 @@ import { Card, CardTitle } from "@/components/ui/card";
 import { buildChartData, type ChartLog } from "@/lib/charts";
 import { BEHAVIOR_SCALE } from "@/lib/constants";
 import { ageInYears, formatArabicDate, todayISO } from "@/lib/dates";
+import { loadGuardianStatus } from "@/lib/guardian-status";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "ملف الطالب — وَشيجة" };
@@ -46,7 +48,7 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
   const sp = await searchParams;
   const supabase = await createClient();
 
-  const [{ data: s }, { data: logs }, { data: guardians }, { data: allLogs }, { data: patterns }, { data: alerts }] = await Promise.all([
+  const [{ data: s }, { data: logs }, { data: allLogs }, { data: patterns }, { data: alerts }] = await Promise.all([
     supabase.from("students").select("*").eq("id", id).maybeSingle(),
     supabase
       .from("daily_logs")
@@ -55,7 +57,6 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
       .order("log_date", { ascending: false })
       .limit(14)
       .returns<LogRow[]>(),
-    supabase.from("guardian_links").select("relation, profiles(full_name)").eq("student_id", id).returns<{ relation: string | null; profiles: { full_name: string } | null }[]>(),
     // كل السجلات للرسوم (منذ بداية المتابعة)
     supabase
       .from("daily_logs")
@@ -72,6 +73,8 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
     supabase.from("alerts").select("id, student_id, kind, message, created_at").eq("student_id", id).eq("audience", "teacher").eq("dismissed", false).order("created_at", { ascending: false }).returns<AlertRow[]>(),
   ]);
   if (!s) notFound();
+  // الطالب من طلاب المعلم (RLS أعلاه)؛ حالة ولي الأمر من جداول الخادم فقط
+  const guardianStatus = await loadGuardianStatus(createAdminClient(), id);
 
   const today = todayISO();
   const charts = buildChartData(allLogs ?? []);
@@ -120,27 +123,7 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
         </div>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <InviteCodeCard code={s.invite_code} studentName={s.full_name} highlight={!guardians?.length} />
-        <Card>
-          <div className="flex items-center gap-2 text-sm font-medium text-muted">
-            <Users className="h-4 w-4" aria-hidden />
-            أولياء الأمور المرتبطون
-          </div>
-          {guardians?.length ? (
-            <ul className="mt-3 space-y-2">
-              {guardians.map((g, i) => (
-                <li key={i} className="flex items-center justify-between rounded-xl bg-bg px-4 py-3">
-                  <span className="font-medium">{g.profiles?.full_name || "ولي أمر"}</span>
-                  {g.relation && <Badge>{g.relation}</Badge>}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="mt-3 text-muted">لم يرتبط ولي أمر بعد. سيظهر هنا فور إدخاله رمز الدعوة.</p>
-          )}
-        </Card>
-      </div>
+      <GuardianStatusCard studentId={id} guardianName={s.guardian_name} status={guardianStatus} />
 
       <Card>
         <CardTitle>الملف</CardTitle>

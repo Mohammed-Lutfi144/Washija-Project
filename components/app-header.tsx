@@ -11,7 +11,7 @@ async function UserName() {
 }
 
 /** الشريط العلوي للمناطق المحمية. */
-export function AppHeader({ home }: { home: string }) {
+export function AppHeader({ home, signOut: showSignOut = true }: { home: string; signOut?: boolean }) {
   return (
     <header className="sticky top-0 z-10 border-b border-border bg-surface/95 backdrop-blur">
       <div className="mx-auto flex h-16 max-w-5xl items-center justify-between gap-3 px-4 sm:px-6">
@@ -22,6 +22,7 @@ export function AppHeader({ home }: { home: string }) {
           <Suspense>
             <UserName />
           </Suspense>
+          {showSignOut && (
           <form action={signOut}>
             <button
               type="submit"
@@ -31,6 +32,7 @@ export function AppHeader({ home }: { home: string }) {
               خروج
             </button>
           </form>
+          )}
         </div>
       </div>
     </header>

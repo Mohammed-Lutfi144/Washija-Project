@@ -45,6 +45,8 @@ export const studentSchema = z
     triggers: optionalText(),
     sensory_notes: optionalText(),
     health_notes: optionalText(),
+    guardian_name: z.string().trim().min(2, "أدخل اسم ولي الأمر").max(80),
+    guardian_relation: z.enum(["أب", "أم", "أخرى"], "اختر صلة القرابة"),
   })
   .refine((s) => s.birth_date <= todayISO(), {
     message: "تاريخ الميلاد لا يمكن أن يكون في المستقبل",

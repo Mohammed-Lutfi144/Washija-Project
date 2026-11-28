@@ -292,6 +292,32 @@ async function main() {
   check("transfer all remaining students", allMoved.rows[0]?.n === 2 && count(await as(ids.teacherA, "select id from students")) === 0);
   check("transfer is recorded in audit_log", (await one<{ n: number }>("select count(*)::int n from audit_log where action = 'students.transfer'"))!.n === 2);
 
+  // ================= روابط الدعوة والأجهزة (0007) =================
+  section = "invites";
+  const inv = (await one<{ id: string }>(
+    "insert into parent_invites (school_id, student_id, kind, token_hash, expires_at) values ($1, $2, 'join', 'h1', now() + interval '7 days') returning id",
+    [schoolA, s2.id],
+  ))!;
+  await db.query("insert into parent_devices (parent_id, device_hash, label) values ($1, 'd1', 'Android · Chrome')", [ids.parent1]);
+  for (const [who, uid] of [["teacher", ids.teacherA], ["parent", ids.parent1], ["school admin", ids.adminA], ["super admin", ids.superAdmin]] as const) {
+    check(`${who} cannot read parent_invites`, !!(await as(uid, "select * from parent_invites")).error);
+    check(`${who} cannot read parent_devices`, !!(await as(uid, "select * from parent_devices")).error);
+    check(`${who} cannot create or consume invites`, !!(await as(uid, "insert into parent_invites (school_id, student_id, kind, token_hash, expires_at) values ($1, $2, 'join', 'x', now())", [schoolA, s2.id])).error && !!(await as(uid, "update parent_invites set used_at = now() where id = $1", [inv.id])).error);
+  }
+  check("anonymous cannot read invites", !!(await as(null, "select * from parent_invites")).error);
+  const dupDevice = await db.query("insert into parent_devices (parent_id, device_hash) values ($1, 'd1')", [ids.parent1]).then(() => null).catch((e: Error) => e.message);
+  check("same device registered once per parent (unique)", !!dupDevice);
+  const upsert = await db.query(
+    "insert into parent_devices (parent_id, device_hash, label) values ($1, 'd1', 'x') on conflict (parent_id, device_hash) do update set last_seen = now() returning id",
+    [ids.parent1],
+  );
+  check("device upsert updates last_seen instead of duplicating", upsert.rows.length === 1 && (await one<{ n: number }>("select count(*)::int n from parent_devices where parent_id = $1", [ids.parent1]))!.n === 1);
+  // استهلاك ذري: شرط used_at is null يجعل المحاولة الثانية بلا أثر
+  const first = await db.query("update parent_invites set used_at = now() where id = $1 and used_at is null and revoked_at is null and expires_at > now() returning id", [inv.id]);
+  const second = await db.query("update parent_invites set used_at = now() where id = $1 and used_at is null and revoked_at is null and expires_at > now() returning id", [inv.id]);
+  check("atomic redeem: first consumes, second gets nothing", first.rows.length === 1 && second.rows.length === 0);
+  check("relogin invite requires a parent", !!(await db.query("insert into parent_invites (school_id, student_id, kind, token_hash, expires_at) values ($1, $2, 'relogin', 'h2', now())", [schoolA, s2.id]).then(() => null).catch((e: Error) => e.message)));
+
   // ================= مجهول الهوية =================
   section = "anon";
   for (const t of ["students", "schools", "profiles", "parent_invites"]) {
