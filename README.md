@@ -34,3 +34,20 @@ You can check out [the Next.js GitHub repository](https://github.com/vercel/next
 The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+
+## منطقة التشغيل (Vercel Functions)
+
+| | المنطقة |
+|---|---|
+| قاعدة Supabase (`jhxycsxyhujnymsltbus`) | `ap-northeast-1` — طوكيو (قُرئت من واجهة الإدارة) |
+| دوال Vercel (`vercel.json` ← `regions`) | **`hnd1` — طوكيو** |
+
+**السبب:** كل طلب صفحة محمية ينفّذ على الخادم عدة جولات إلى القاعدة: استعلام الدور والإيقاف في `proxy.ts`، ثم استعلامات الصفحة، وبعضها متتابع. أما المستخدم فيدفع جولة واحدة فقط إلى الدالة في كل تنقل. لذلك تُوضع الدالة بجوار القاعدة لا بجوار المستخدم. في القياس المحلي كانت كل جولة إلى القاعدة ≈ 240ms، وتصبح بضع ميلي ثوانٍ عندما تكون الدالة والقاعدة في المنطقة نفسها.
+
+- الخطة المجانية (Hobby) تقبل منطقة دوال واحدة فقط، ولذلك منطقة واحدة.
+- المستخدمون في السعودية يدفعون جولة واحدة طويلة إلى طوكيو في كل تنقل؛ تخففها هياكل التحميل (`loading.tsx`) التي تظهر فورًا.
+- إن نُقلت القاعدة لاحقًا إلى منطقة أقرب للمستخدمين، فانقل `regions` معها إلى أقرب منطقة Vercel لها.
+
+## قياس الأداء محليًا
+
+`npm run build`، ثم `PERF_LOG=1 npx next start`. الـ proxy يرسل ترويسة `Server-Timing` (`auth`/`role`/`proxy`)، والسجلات تُظهر كل جولة إلى Supabase بالطريقة والمسار والمدة فقط (بلا معرّفات ولا قيم). خط الأساس والنتائج في `PLAN-ACCOUNTS.md` (المرحلة ز).
