@@ -1,8 +1,10 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { BookOpenCheck, CheckCheck, GraduationCap, HeartHandshake, NotebookPen, School, UserRoundX, Users } from "lucide-react";
 import { ResponsesDistribution, WeeklyDocumentationChart } from "@/components/charts/school-charts";
 import { SchoolTeachersSummary } from "@/components/school-teachers-summary";
+import { DashboardBodySkeleton, HeadingSkeleton } from "@/components/skeletons";
 import { StatsUnavailable } from "@/components/stats-unavailable";
 import { Card } from "@/components/ui/card";
 import { countNoun, STUDENTS } from "@/lib/arabic";
@@ -31,33 +33,47 @@ function attentionItems(teachers: TeacherStat[], students: StudentStatus[]) {
 
 export default async function SchoolHome() {
   const profile = await requireRole("school_admin");
-  const supabase = await createClient();
-  const [{ data: school }, dash, teachers, students] = await Promise.all([
-    supabase.from("schools").select("name, city").eq("id", profile.school_id!).single(),
-    loadDashboard(supabase),
-    loadTeacherStats(supabase),
-    loadStudentsStatus(supabase),
-  ]);
-  const d = dash.data;
+  // العنوان والإحصاءات يُبثّان منفصلين: العنوان سريع، والإحصاءات (دوال التجميع) أبطأ
+  return (
+    <div className="space-y-6">
+      <Suspense fallback={<HeadingSkeleton />}>
+        <SchoolHeader schoolId={profile.school_id!} name={profile.full_name} />
+      </Suspense>
+      <Suspense fallback={<DashboardBodySkeleton />}>
+        <SchoolDashboard schoolId={profile.school_id!} />
+      </Suspense>
+    </div>
+  );
+}
 
-  const header = (
+async function SchoolHeader({ schoolId, name }: { schoolId: string; name: string }) {
+  const supabase = await createClient();
+  const { data: school } = await supabase.from("schools").select("name").eq("id", schoolId).single();
+  return (
     <div className="flex items-center gap-3">
       <span className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-primary-soft text-primary">
         <School className="h-6 w-6" aria-hidden />
       </span>
       <div>
         <h1 className="text-2xl font-bold">{school?.name}</h1>
-        <p className="text-sm text-muted">أهلًا {profile.full_name}. أرقام مجمّعة لآخر 14 يومًا دراسيًا حتى أمس.</p>
+        <p className="text-sm text-muted">أهلًا {name}. أرقام مجمّعة لآخر 14 يومًا دراسيًا حتى أمس.</p>
       </div>
     </div>
   );
+}
+
+async function SchoolDashboard({ schoolId }: { schoolId: string }) {
+  const supabase = await createClient();
+  const [dash, teachers, students] = await Promise.all([loadDashboard(supabase), loadTeacherStats(supabase), loadStudentsStatus(supabase)]);
+  const d = dash.data;
 
   if (!dash.available || !d) {
-    const { data: names } = await supabase.rpc("school_students");
-    const { count } = await supabase.from("profiles").select("id", { count: "exact", head: true }).eq("role", "teacher").eq("school_id", profile.school_id!);
+    const [{ data: names }, { count }] = await Promise.all([
+      supabase.rpc("school_students"),
+      supabase.from("profiles").select("id", { count: "exact", head: true }).eq("role", "teacher").eq("school_id", schoolId),
+    ]);
     return (
       <div className="space-y-6">
-        {header}
         <StatsUnavailable />
         <div className="grid grid-cols-2 gap-3">
           <Card className="p-4"><GraduationCap className="h-5 w-5 text-primary" aria-hidden /><p className="mt-2 text-2xl font-bold">{count ?? 0}</p><p className="text-sm text-muted">معلمون</p></Card>
@@ -80,8 +96,6 @@ export default async function SchoolHome() {
 
   return (
     <div className="space-y-6">
-      {header}
-
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
         {tiles.map((t) => {
           const body = (

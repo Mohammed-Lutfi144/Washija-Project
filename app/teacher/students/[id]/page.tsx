@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -9,6 +10,7 @@ import { BackLink } from "@/components/back-link";
 import { BehaviorChart, ReasonsChart, WeeklyResponsesChart } from "@/components/charts/student-charts";
 import { PatternCard, type PatternView } from "@/components/pattern-card";
 import { GuardianStatusCard } from "@/components/guardian-status-card";
+import { ChartsSkeleton } from "@/components/skeletons";
 import { ResponseBadge } from "@/components/response-badge";
 import { buttonClasses } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -43,13 +45,36 @@ const banners: Record<string, string> = {
   sent: "حُفظ توثيق اليوم وأُرسل التقرير للأهل.",
 };
 
+/** الرسوم البيانية للطالب: الاستعلام بدأ مع بقية استعلامات الصفحة، ويُنتظر هنا فقط (داخل Suspense). */
+async function StudentCharts({ logs }: { logs: PromiseLike<ChartLog[]> }) {
+  const charts = buildChartData(await logs);
+  if (charts.behavior.length <= 1) return null;
+  return (
+    <section aria-label="الرسوم البيانية" className="grid gap-4 lg:grid-cols-2">
+      <div className="lg:col-span-2">
+        <BehaviorChart points={charts.behavior} />
+      </div>
+      {charts.weeks.length > 0 && <WeeklyResponsesChart weeks={charts.weeks} />}
+      <ReasonsChart reasons={charts.reasons} />
+    </section>
+  );
+}
+
 export default async function StudentPage({ params, searchParams }: PageProps<"/teacher/students/[id]">) {
   const { id } = await params;
   const sp = await searchParams;
   const supabase = await createClient();
 
+  // كل السجلات للرسوم (منذ بداية المتابعة، RLS: طلاب المعلم فقط) — تبدأ الآن وتُبث لاحقًا دون أن تؤخر الصفحة
+  const chartLogs = supabase
+    .from("daily_logs")
+    .select("log_date, behavior_score, home_activities(activity_responses(status, reasons))")
+    .eq("student_id", id)
+    .order("log_date", { ascending: true })
+    .returns<ChartLog[]>()
+    .then((r) => r.data ?? []);
   // حالة ولي الأمر (مفتاح الخدمة) تُجلب بالتوازي، ولا تُعرض إلا إن أعادت RLS الطالب أدناه (أي أنه من طلاب المعلم)
-  const [{ data: s }, { data: logs }, { data: allLogs }, { data: patterns }, { data: alerts }, guardianStatus] = await Promise.all([
+  const [{ data: s }, { data: logs }, { data: patterns }, { data: alerts }, guardianStatus] = await Promise.all([
     supabase.from("students").select("*").eq("id", id).maybeSingle(),
     supabase
       .from("daily_logs")
@@ -58,13 +83,6 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
       .order("log_date", { ascending: false })
       .limit(14)
       .returns<LogRow[]>(),
-    // كل السجلات للرسوم (منذ بداية المتابعة)
-    supabase
-      .from("daily_logs")
-      .select("log_date, behavior_score, home_activities(activity_responses(status, reasons))")
-      .eq("student_id", id)
-      .order("log_date", { ascending: true })
-      .returns<ChartLog[]>(),
     supabase
       .from("patterns")
       .select("id, student_id, scope, category, title, description, evidence, confidence, is_persistent, first_seen, last_seen, occurrences, status, teacher_comment")
@@ -77,7 +95,6 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
   if (!s) notFound();
 
   const today = todayISO();
-  const charts = buildChartData(allLogs ?? []);
   const byStatus = (st: PatternView["status"]) => (patterns ?? []).filter((p) => p.status === st);
   const documentedToday = logs?.[0]?.log_date === today;
   const banner = (["new", "saved", "sent"] as const).find((k) => sp[k]);
@@ -185,15 +202,10 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
         {!patterns?.length && <p className="text-sm text-muted">لا أنماط بعد. اضغط «حلّل الآن» لتحليل السجلات.</p>}
       </section>
 
-      {charts.behavior.length > 1 && (
-        <section aria-label="الرسوم البيانية" className="grid gap-4 lg:grid-cols-2">
-          <div className="lg:col-span-2">
-            <BehaviorChart points={charts.behavior} />
-          </div>
-          {charts.weeks.length > 0 && <WeeklyResponsesChart weeks={charts.weeks} />}
-          <ReasonsChart reasons={charts.reasons} />
-        </section>
-      )}
+      {/* الرسوم تحتاج كل السجلات منذ بداية المتابعة: تُبث منفصلة فلا تؤخر بقية الملف */}
+      <Suspense fallback={<ChartsSkeleton />}>
+        <StudentCharts logs={chartLogs} />
+      </Suspense>
 
       <section>
         <h2 className="mb-3 text-lg font-semibold">آخر التوثيقات</h2>

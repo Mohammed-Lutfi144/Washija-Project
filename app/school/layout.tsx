@@ -1,5 +1,6 @@
 import { Suspense } from "react";
-import { AppHeader, PageSkeleton } from "@/components/app-header";
+import { AppHeader } from "@/components/app-header";
+import { SchoolSkeleton } from "@/components/skeletons";
 import { SchoolNav, SchoolNavBar } from "@/components/school-nav";
 import { requireRole } from "@/lib/auth";
 
@@ -16,7 +17,7 @@ export default function SchoolLayout({ children }: LayoutProps<"/school">) {
         <SchoolNav />
       </Suspense>
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
-        <Suspense fallback={<PageSkeleton />}>
+        <Suspense fallback={<SchoolSkeleton />}>
           <SchoolGate>{children}</SchoolGate>
         </Suspense>
       </main>

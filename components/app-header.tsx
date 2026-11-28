@@ -40,12 +40,3 @@ export function AppHeader({ home, signOut: showSignOut = true }: { home: string;
 }
 
 /** هيكل تحميل لطيف لمحتوى الصفحات. */
-export function PageSkeleton() {
-  return (
-    <div className="space-y-4" aria-busy="true" aria-label="جارٍ التحميل">
-      <div className="h-8 w-48 animate-pulse rounded-xl bg-border/60" />
-      <div className="h-28 animate-pulse rounded-2xl bg-border/40" />
-      <div className="h-28 animate-pulse rounded-2xl bg-border/40" />
-    </div>
-  );
-}
