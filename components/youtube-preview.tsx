@@ -17,6 +17,9 @@ export function YouTubePreview({ id, title }: { id: string; title?: string }) {
           className="absolute inset-0 h-full w-full"
           allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
           allowFullScreen
+          // يوتيوب يرفض التضمين بلا Referer (الخطأ 153). بعد الدخول من /i/* يبقى المستند بسياسة no-referrer
+          // لأن التنقل إلى /parent داخلي، فنحدد سياسة الإطار نفسه. عبر النطاقات تُرسل الأصل فقط، لا المسار ولا الرمز.
+          referrerPolicy="strict-origin-when-cross-origin"
         />
       ) : (
         <button type="button" onClick={() => setPlaying(true)} className="group absolute inset-0 cursor-pointer" aria-label="تشغيل المعاينة">
