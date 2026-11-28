@@ -4,7 +4,7 @@ import { Building2, ChevronLeft, GraduationCap, Plus, Users } from "lucide-react
 import { Badge } from "@/components/ui/badge";
 import { buttonClasses } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { schoolStats } from "@/lib/admin/stats";
+import { schoolCounts, schoolStats } from "@/lib/admin/stats";
 import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -14,8 +14,11 @@ export const metadata: Metadata = { title: "المدارس — وَشيجة" };
 export default async function SchoolsPage() {
   await requireRole("super_admin");
   const supabase = await createClient();
-  const { data: schools } = await supabase.from("schools").select("id, name, city, is_active, created_at").order("created_at", { ascending: false });
-  const stats = await schoolStats(createAdminClient(), (schools ?? []).map((s) => s.id));
+  const [{ data: schools }, counts] = await Promise.all([
+    supabase.from("schools").select("id, name, city, is_active, created_at").order("created_at", { ascending: false }),
+    schoolCounts(supabase),
+  ]);
+  const stats = counts ?? (await schoolStats(createAdminClient(), (schools ?? []).map((s) => s.id)));
 
   return (
     <div>

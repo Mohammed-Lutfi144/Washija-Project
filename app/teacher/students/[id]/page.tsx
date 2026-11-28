@@ -48,7 +48,8 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
   const sp = await searchParams;
   const supabase = await createClient();
 
-  const [{ data: s }, { data: logs }, { data: allLogs }, { data: patterns }, { data: alerts }] = await Promise.all([
+  // حالة ولي الأمر (مفتاح الخدمة) تُجلب بالتوازي، ولا تُعرض إلا إن أعادت RLS الطالب أدناه (أي أنه من طلاب المعلم)
+  const [{ data: s }, { data: logs }, { data: allLogs }, { data: patterns }, { data: alerts }, guardianStatus] = await Promise.all([
     supabase.from("students").select("*").eq("id", id).maybeSingle(),
     supabase
       .from("daily_logs")
@@ -71,10 +72,9 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
       .order("created_at", { ascending: false })
       .returns<PatternView[]>(),
     supabase.from("alerts").select("id, student_id, kind, message, created_at").eq("student_id", id).eq("audience", "teacher").eq("dismissed", false).order("created_at", { ascending: false }).returns<AlertRow[]>(),
+    loadGuardianStatus(createAdminClient(), id),
   ]);
   if (!s) notFound();
-  // الطالب من طلاب المعلم (RLS أعلاه)؛ حالة ولي الأمر من جداول الخادم فقط
-  const guardianStatus = await loadGuardianStatus(createAdminClient(), id);
 
   const today = todayISO();
   const charts = buildChartData(allLogs ?? []);

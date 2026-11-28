@@ -18,8 +18,13 @@ export type GuardianStatus = { guardians: GuardianInfo[]; pendingInviteExpires: 
  * فتُقرأ هنا بمفتاح الخدمة — يُستدعى فقط بعد التحقق (RLS) أن الطالب من طلاب المعلم.
  */
 export async function loadGuardianStatus(admin: SupabaseClient, studentId: string): Promise<GuardianStatus> {
-  const [{ data: links }, { data: pending }] = await Promise.all([
-    admin.from("guardian_links").select("parent_id, relation, created_at, profiles(full_name, is_active)").eq("student_id", studentId),
+  // جولة واحدة: الأجهزة مضمّنة عبر profiles، ودعوات الطالب المستعملة بمعرّف الطالب
+  const [{ data: links }, { data: used }, { data: pending }] = await Promise.all([
+    admin
+      .from("guardian_links")
+      .select("parent_id, relation, created_at, profiles(full_name, is_active, parent_devices(first_seen, last_seen))")
+      .eq("student_id", studentId),
+    admin.from("parent_invites").select("parent_id, used_at").eq("student_id", studentId).not("used_at", "is", null).not("parent_id", "is", null),
     admin
       .from("parent_invites")
       .select("expires_at")
@@ -33,20 +38,13 @@ export async function loadGuardianStatus(admin: SupabaseClient, studentId: strin
       .maybeSingle(),
   ]);
 
-  const ids = (links ?? []).map((l) => l.parent_id);
-  const [{ data: devices }, { data: used }] = ids.length
-    ? await Promise.all([
-        admin.from("parent_devices").select("parent_id, first_seen, last_seen").in("parent_id", ids),
-        admin.from("parent_invites").select("parent_id, used_at").in("parent_id", ids).eq("student_id", studentId).not("used_at", "is", null),
-      ])
-    : [{ data: [] }, { data: [] }];
-
+  type P = { full_name: string; is_active: boolean; parent_devices: { first_seen: string; last_seen: string }[] } | null;
   const guardians: GuardianInfo[] = (links ?? []).map((l) => {
-    const p = l.profiles as unknown as { full_name: string; is_active: boolean } | null;
-    const dv = (devices ?? []).filter((d) => d.parent_id === l.parent_id);
+    const p = l.profiles as unknown as P;
+    const dv = p?.parent_devices ?? [];
     const uses = (used ?? []).filter((u) => u.parent_id === l.parent_id).map((u) => u.used_at as string).sort();
-    const firsts = dv.map((d) => d.first_seen as string).sort();
-    const lasts = dv.map((d) => d.last_seen as string).sort();
+    const firsts = dv.map((d) => d.first_seen).sort();
+    const lasts = dv.map((d) => d.last_seen).sort();
     return {
       parentId: l.parent_id,
       name: p?.full_name || "ولي الأمر",

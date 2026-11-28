@@ -5,7 +5,7 @@ import { AuditTable } from "@/components/audit-table";
 import { buttonClasses } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { loadAudit } from "@/lib/admin/audit-view";
-import { schoolStats } from "@/lib/admin/stats";
+import { schoolCounts, schoolStats } from "@/lib/admin/stats";
 import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -15,10 +15,14 @@ export const metadata: Metadata = { title: "لوحة المشرف — وَشيج
 export default async function AdminHome() {
   const profile = await requireRole("super_admin");
   const supabase = await createClient();
-  const { data: schools } = await supabase.from("schools").select("id, is_active");
+  // المدارس والأعداد والسجل بالتوازي (أرقام مجمّعة فقط، بعد التحقق من الدور أعلاه)
+  const [{ data: schools }, counts, audit] = await Promise.all([
+    supabase.from("schools").select("id, is_active"),
+    schoolCounts(supabase),
+    loadAudit(supabase, { limit: 6 }),
+  ]);
   const ids = (schools ?? []).map((s) => s.id);
-  // أرقام مجمّعة فقط بعد التحقق من الدور أعلاه
-  const [stats, audit] = await Promise.all([schoolStats(createAdminClient(), ids), loadAudit(supabase, { limit: 6 })]);
+  const stats = counts ?? (await schoolStats(createAdminClient(), ids));
   const sum = (k: "teachers" | "students" | "logs7d") => Object.values(stats).reduce((a, s) => a + s[k], 0);
 
   const tiles = [

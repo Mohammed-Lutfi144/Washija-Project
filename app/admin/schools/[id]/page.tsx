@@ -8,7 +8,7 @@ import { BackLink } from "@/components/back-link";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { loadAudit } from "@/lib/admin/audit-view";
-import { schoolStats } from "@/lib/admin/stats";
+import { schoolCounts, schoolStats } from "@/lib/admin/stats";
 import { requireRole } from "@/lib/auth";
 import { formatArabicDate, todayISO } from "@/lib/dates";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -20,15 +20,15 @@ export default async function SchoolDetailPage({ params }: PageProps<"/admin/sch
   await requireRole("super_admin");
   const { id } = await params;
   const supabase = await createClient();
-  const { data: school } = await supabase.from("schools").select("id, name, city, is_active, created_at").eq("id", id).maybeSingle();
-  if (!school) notFound();
-
-  const [{ data: admins }, stats, audit] = await Promise.all([
+  // كل الاستعلامات بالتوازي (الدور تحقق أعلاه)؛ مدرسة غير موجودة ← 404 ولا يُعرض شيء
+  const [{ data: school }, { data: admins }, counts, audit] = await Promise.all([
+    supabase.from("schools").select("id, name, city, is_active, created_at").eq("id", id).maybeSingle(),
     supabase.from("profiles").select("id, full_name, username, is_active, must_change_password").eq("school_id", id).eq("role", "school_admin").order("created_at").returns<AdminAccount[]>(),
-    schoolStats(createAdminClient(), [id]),
+    schoolCounts(supabase, id),
     loadAudit(supabase, { schoolId: id, limit: 20 }),
   ]);
-  const st = stats[id];
+  if (!school) notFound();
+  const st = (counts ?? (await schoolStats(createAdminClient(), [id])))[id];
 
   const tiles = [
     { label: "معلمون", value: st.teachers, icon: GraduationCap },

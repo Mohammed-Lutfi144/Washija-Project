@@ -20,20 +20,16 @@ export default async function TeacherDetailPage({ params }: PageProps<"/school/t
   const { id } = await params;
   const supabase = await createClient();
 
-  // RLS: مدير المدرسة يرى معلمي مدرسته فقط ← معلم مدرسة أخرى = 404
-  const { data: teacher } = await supabase
-    .from("profiles")
-    .select("id, full_name, username, is_active, must_change_password, role, school_id")
-    .eq("id", id)
-    .maybeSingle();
-  if (!teacher || teacher.role !== "teacher" || teacher.school_id !== profile.school_id) notFound();
-
-  const [dash, stats, students, { data: others }] = await Promise.all([
+  // كل الاستعلامات بالتوازي عبر RLS (مدير المدرسة يرى مدرسته فقط)؛ النتائج لا تُعرض إلا بعد التحقق أدناه
+  const [{ data: teacher }, dash, stats, students, { data: others }] = await Promise.all([
+    supabase.from("profiles").select("id, full_name, username, is_active, must_change_password, role, school_id").eq("id", id).maybeSingle(),
     loadDashboard(supabase, id),
     loadTeacherStats(supabase, id),
     loadStudentsStatus(supabase),
     supabase.from("profiles").select("id, full_name").eq("role", "teacher").eq("school_id", profile.school_id!).eq("is_active", true).neq("id", id).order("full_name"),
   ]);
+  // معلم مدرسة أخرى (أو ليس معلمًا) = 404
+  if (!teacher || teacher.role !== "teacher" || teacher.school_id !== profile.school_id) notFound();
   const st = stats.data?.[0];
   const mine = (students.data ?? []).filter((s) => s.teacher_id === id);
 

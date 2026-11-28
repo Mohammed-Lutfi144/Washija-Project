@@ -22,8 +22,7 @@ type Latest = {
 };
 
 export default async function ParentHome() {
-  const profile = await requireRole("parent");
-  const child = await getChild();
+  const [profile, child] = await Promise.all([requireRole("parent"), getChild()]);
   const supabase = await createClient();
   const today = todayISO();
 
