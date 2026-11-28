@@ -2,6 +2,7 @@ import "server-only";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { connection } from "next/server";
+import { perfFetch } from "@/lib/perf";
 
 /**
  * عميل Supabase للخادم (Server Components و Server Actions و Route Handlers).
@@ -18,6 +19,7 @@ export async function createClient() {
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
     {
+      global: { fetch: perfFetch("page") },
       cookies: {
         getAll() {
           return cookieStore.getAll();

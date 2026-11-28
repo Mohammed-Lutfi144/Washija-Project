@@ -1,6 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import { redirect } from "next/navigation";
+import { perfLog } from "@/lib/perf";
 import { createClient } from "@/lib/supabase/server";
 
 export type Role = "super_admin" | "school_admin" | "teacher" | "parent";
@@ -40,7 +41,10 @@ export const PROFILE_COLUMNS = "id, role, full_name, school_id, username, must_c
  */
 export const getProfile = cache(async (): Promise<Profile | null> => {
   const supabase = await createClient();
+  const at = Date.now();
+  const t0 = performance.now();
   const { data: claims } = await supabase.auth.getClaims();
+  perfLog("page", "auth.getClaims", at, performance.now() - t0);
   const uid = claims?.claims.sub;
   if (!uid) return null;
 

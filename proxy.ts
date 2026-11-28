@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
+import { perfFetch, perfLog, serverTiming } from "@/lib/perf";
 
 type Role = "super_admin" | "school_admin" | "teacher" | "parent";
 
@@ -28,6 +29,18 @@ function areaOf(pathname: string): Role | null {
  * لا يعترض /i/* و /video و /.well-known/* و /parent-access (خارج matcher).
  */
 export async function proxy(request: NextRequest) {
+  const t0 = performance.now();
+  const at = Date.now();
+  const timing: Record<string, number> = {};
+  const res = await route(request, timing);
+  timing.proxy = performance.now() - t0;
+  // Server-Timing: مدد فقط (لا بيانات)
+  res.headers.set("Server-Timing", serverTiming(timing));
+  perfLog("proxy", `${request.method} ${request.nextUrl.pathname} ${serverTiming(timing)}`, at, timing.proxy);
+  return res;
+}
+
+async function route(request: NextRequest, timing: Record<string, number>) {
   let response = NextResponse.next({ request });
 
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -35,6 +48,7 @@ export async function proxy(request: NextRequest) {
   if (!url || !key) return response; // Supabase غير مهيأ بعد (تطوير محلي)
 
   const supabase = createServerClient(url, key, {
+    global: { fetch: perfFetch("proxy") },
     cookies: {
       getAll() {
         return request.cookies.getAll();
@@ -48,7 +62,9 @@ export async function proxy(request: NextRequest) {
   });
 
   // لا تضع أي منطق بين إنشاء العميل وهذا السطر (توصية Supabase لتحديث الجلسة بشكل صحيح)
+  let t = performance.now();
   const { data } = await supabase.auth.getClaims();
+  timing.auth = performance.now() - t;
   const uid = data?.claims?.sub;
 
   const { pathname } = request.nextUrl;
@@ -74,12 +90,14 @@ export async function proxy(request: NextRequest) {
     return response;
   }
 
+  t = performance.now();
   const { data: p } = await supabase
     .from("profiles")
     .select("role, is_active, school_id, must_change_password, schools(is_active)")
     .eq("id", uid)
     .maybeSingle<{ role: Role; is_active: boolean; school_id: string | null; must_change_password: boolean; schools: { is_active: boolean } | null }>();
 
+  timing.role = performance.now() - t;
   const active = !!p && p.is_active && (p.school_id === null || p.schools?.is_active === true);
   if (!p || !active) {
     // حساب موقوف أو بلا ملف (تسجيل عام): إنهاء الجلسة فورًا

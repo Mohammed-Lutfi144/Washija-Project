@@ -1,5 +1,6 @@
 import "server-only";
 import { createClient } from "@supabase/supabase-js";
+import { perfFetch } from "@/lib/perf";
 
 /**
  * عميل بصلاحيات الخدمة (يتجاوز RLS).
@@ -14,5 +15,6 @@ export function createAdminClient() {
   }
   return createClient(url, key, {
     auth: { persistSession: false, autoRefreshToken: false },
+    global: { fetch: perfFetch("admin") },
   });
 }
