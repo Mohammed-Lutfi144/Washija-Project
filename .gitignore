@@ -40,3 +40,7 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# demo video: raw footage and capture deps (scripts/demo-video is committed)
+/video/
+/scripts/demo-video/node_modules/

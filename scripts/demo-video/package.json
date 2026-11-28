@@ -1,0 +1,14 @@
+{
+  "name": "washijah-demo-video",
+  "private": true,
+  "type": "module",
+  "description": "Raw footage capture for the وَشيجة demo video (Playwright + CDP screencast + ffmpeg).",
+  "scripts": {
+    "snapshot": "node --env-file=../../.env.local db.mjs snapshot",
+    "record": "node --env-file=../../.env.local record.mjs",
+    "cleanup": "node --env-file=../../.env.local db.mjs cleanup"
+  },
+  "dependencies": {
+    "playwright-core": "1.65.1"
+  }
+}
