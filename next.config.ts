@@ -32,6 +32,11 @@ const nextConfig: NextConfig = {
         source: "/sw.js",
         headers: [{ key: "Cache-Control", value: "no-cache, no-store, must-revalidate" }],
       },
+      {
+        // Digital Asset Links لتطبيق أندرويد (App Links): يجب أن يُقدَّم JSON صريحًا
+        source: "/.well-known/assetlinks.json",
+        headers: [{ key: "Content-Type", value: "application/json" }],
+      },
     ];
   },
   // رابط فيديو العرض. مؤقت (307) حتى يمكن تغييره دون أن تحفظه المتصفحات.

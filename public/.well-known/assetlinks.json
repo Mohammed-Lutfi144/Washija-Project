@@ -1,0 +1,10 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.washijah.twa",
+      "sha256_cert_fingerprints": ["34:4C:93:BF:09:3A:C3:86:53:40:4C:25:03:AF:BB:F3:04:0A:42:DE:28:11:AC:CB:5A:45:E2:78:10:E7:CB:9A"]
+    }
+  }
+]

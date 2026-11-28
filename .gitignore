@@ -44,3 +44,8 @@ next-env.d.ts
 # demo video: raw footage and capture deps (scripts/demo-video is committed)
 /video/
 /scripts/demo-video/node_modules/
+
+# Android signing keys: never commit (they live outside the repo, in ../washijah-android)
+*.keystore
+*.jks
+keystore.properties
