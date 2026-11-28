@@ -263,6 +263,18 @@ async function main() {
   check("admin A cannot get a school B teacher's dashboard", (await dash(ids.adminA, ids.teacherB)) === null);
   check("admin A can get own teacher's dashboard", (await dash(ids.adminA, ids.teacherA))?.students === 3);
 
+  // 0009: أعداد المشرف الأعلى في جولة واحدة
+  type Counts = { school_id: string; teachers: number; admins: number; students: number; logs7d: number };
+  const ac = await as<Counts>(ids.superAdmin, "select * from admin_school_counts()");
+  const acA = ac.rows.find((r) => r.school_id === schoolA);
+  check("admin_school_counts: super admin gets every school", count(ac) === count(await as(ids.superAdmin, "select id from schools")));
+  check("admin_school_counts: school A counts (3 students, 2 teachers, 1 admin, recent log)", acA?.students === 3 && acA?.teachers === 2 && acA?.admins === 1 && acA.logs7d >= 1, JSON.stringify(acA));
+  check("admin_school_counts: numbers only (no text columns)", !JSON.stringify(ac.rows).includes("سري") && Object.keys(ac.rows[0] ?? {}).every((k) => k === "school_id" || typeof (ac.rows[0] as Record<string, unknown>)[k] === "number"));
+  check("admin_school_counts: single school filter", count(await as(ids.superAdmin, "select * from admin_school_counts($1)", [schoolA])) === 1);
+  for (const [who, uid] of [["school admin", ids.adminA], ["teacher", ids.teacherA], ["parent", ids.parent1]] as const)
+    check(`admin_school_counts: ${who} gets no rows`, count(await as(uid, "select * from admin_school_counts()")) === 0);
+  check("admin_school_counts: anon cannot execute", !!(await as(null, "select * from admin_school_counts()")).error);
+
   const tsA = await as<{ teacher_id: string }>(ids.adminA, "select * from school_teacher_stats()");
   check("school_teacher_stats: admin A sees own 2 teachers", count(tsA) === 2 && tsA.rows.every((r) => [ids.teacherA, ids.teacherA2].includes(r.teacher_id)));
   check("school_teacher_stats: admin B sees only school B", count(await as(ids.adminB, "select * from school_teacher_stats()")) === 1);
