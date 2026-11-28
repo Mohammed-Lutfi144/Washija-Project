@@ -29,6 +29,10 @@ const nextConfig: NextConfig = {
       },
     ];
   },
+  // رابط فيديو العرض. مؤقت (307) حتى يمكن تغييره دون أن تحفظه المتصفحات.
+  async redirects() {
+    return [{ source: "/video", destination: "https://youtu.be/XYzccGWeoXY", permanent: false }];
+  },
   images: {
     // الصور المصغّرة لفيديوهات يوتيوب في معاينة النشاط
     remotePatterns: [{ protocol: "https", hostname: "i.ytimg.com", pathname: "/vi/**" }],
