@@ -4,6 +4,7 @@
  * التشغيل: npm run test:rls
  */
 import { readdirSync, readFileSync } from "node:fs";
+import assert from "node:assert/strict";
 import { join } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 
@@ -27,7 +28,7 @@ async function as<T = Record<string, unknown>>(uid: string | null, sql: string, 
   try {
     return { rows: (await db.query<T>(sql, params)).rows, error: null as string | null };
   } catch (e) {
-    return { rows: [] as T[], error: (e as Error).message };
+    return { rows: [] as T[], error: (e as Error).message, code: (e as { code?: string }).code };
   } finally {
     await db.exec("reset role");
   }
@@ -130,6 +131,97 @@ async function main() {
   await db.query("insert into guardian_links values ($1, $2, 'أب')", [s2.id, ids.parent2]);
   await db.query("insert into guardian_links values ($1, $2, 'أب')", [s3.id, ids.parentB]);
 
+  section = "skills";
+  const assign = async (student: string) => (await one<{ id: string }>(
+    "insert into student_skills(student_id, skill_key, name, definition) values ($1,'help','طلب المساعدة','مبادرة أثناء اللعب') returning id",
+    [student],
+  )).id;
+  const skill = await assign(s1.id);
+  const foreignSkill = await assign(s3.id);
+  await assert.rejects(assign(s1.id), { code: "23505" });
+  await assert.rejects(db.query("update student_skills set definition='changed' where id=$1", [skill]), { code: "23514" });
+  const schoolRow = {
+    student_skill_id: skill, observer_id: ids.teacherA, environment: "school", status: "observed",
+    opportunities: 10, independent: 9, prompted: 1, prompt_type: "verbal", context: "لعب",
+  };
+  const homeRow = { ...schoolRow, observer_id: ids.parent1, environment: "home", independent: 3, prompted: 5 };
+  const record = (uid: string | null, changes: Record<string, unknown> = {}) => {
+    const row = { ...schoolRow, request_id: crypto.randomUUID(), ...changes };
+    const keys = Object.keys(row);
+    return as(uid, `insert into skill_observations (${keys.join(",")})
+      values (${keys.map((_, i) => "$" + (i + 1)).join(",")}) returning id`, Object.values(row));
+  };
+  async function visible(uid: string, skills: number, notes: number, label: string) {
+    const a = await as(uid, "select id from student_skills where id=$1", [skill]);
+    const b = await as(uid, "select note from skill_observations where student_skill_id=$1", [skill]);
+    check(label, !a.error && !b.error && count(a) === skills && count(b) === notes, a.error ?? b.error ?? "");
+  }
+  type Result = Awaited<ReturnType<typeof record>>;
+  async function expectWrite(label: string, task: Promise<Result>, expected?: string) {
+    const result = await task;
+    const ok = expected ? result.code === expected : !result.error && count(result) === 1;
+    check(label, ok, ok ? "" : result.error ?? "unexpected result");
+  }
+  const request_id = crypto.randomUUID();
+  await expectWrite("teacher school", record(ids.teacherA, { request_id }));
+  await expectWrite("parent home", record(ids.parent1, homeRow));
+  await visible(ids.teacherA, 1, 1, "teacher reads skill and only own note");
+  await visible(ids.parent1, 1, 1, "parent reads skill and only own note");
+  await expectWrite("same observer request cannot replay", record(ids.teacherA, { request_id }), "23505");
+  await expectWrite("new request on same day", record(ids.teacherA));
+  const saved = (await db.query<Record<string, string | number>>(
+    "select environment,opportunities::int,independent::int,prompted::int from skill_observations order by environment",
+  )).rows;
+  check("synthetic totals round trip", JSON.stringify(saved.map(Object.values)) ===
+    JSON.stringify([["home",10,3,5],["school",10,9,1],["school",10,9,1]]));
+  for (const table of ["daily_logs", "home_activities", "reports"]) {
+    check("independent of " + table, (await db.query(`select id from ${table}`)).rows.length === 0);
+  }
+  for (const role of ["teacherA2","teacherB","parent2","parentB","adminA","superAdmin","selfSignup"] as const) {
+    const uid = ids[role];
+    await visible(uid, 0, 0, role + " cannot read");
+    await expectWrite(role + " cannot write", record(uid, {
+      observer_id: uid, environment: role.startsWith("parent") ? "home" : "school",
+    }), "42501");
+  }
+  for (const table of ["student_skills", "skill_observations"]) {
+    check("anon cannot read " + table, (await as(null, "select * from " + table)).code === "42501");
+  }
+  await expectWrite("anon cannot write", record(null), "42501");
+  for (const row of [schoolRow, homeRow]) {
+    const other = row === homeRow ? schoolRow : homeRow;
+    const uid = row.observer_id;
+    await expectWrite("forged observer", record(uid, other), "42501");
+    await expectWrite("forged environment", record(uid, { ...row, environment: other.environment }), "42501");
+    await expectWrite("wrong student", record(uid, { ...row, student_skill_id: foreignSkill }), "42501");
+    for (const sql of ["update skill_observations set note = 'changed'", "delete from skill_observations"]) {
+      check("no mutation of other notes", (await as(uid, sql + " where observer_id=$1", [other.observer_id])).code === "42501");
+    }
+    check("no reassignment", (await as(uid, "update student_skills set student_id=$1", [s2.id])).code === "42501");
+  }
+  await expectWrite("reject backdating", record(ids.teacherA, { observed_on: "2001-01-01" }), "42501");
+  const zero = { opportunities: 0, independent: 0, prompted: 0, prompt_type: null };
+  for (const status of ["no_opportunity","unobserved"]) {
+    await expectWrite(status, record(ids.teacherA, { ...zero, status }));
+    await expectWrite(status + " rejects attempts", record(ids.teacherA, { status }), "23514");
+  }
+  for (const invalid of [
+    { independent: -1 }, { prompted: -1 }, { opportunities: -1 }, { independent: 1.5 },
+    { opportunities: 10.5 }, { independent: 2, prompted: 1.1 }, { independent: 10 },
+    zero, { prompt_type: null }, { prompt_type: "invalid" }, { prompted: 0 },
+    { status: "invalid" }, { context: " \t" }, { note: "ن".repeat(501) },
+  ]) await expectWrite("invalid " + Object.keys(invalid).join("/"), record(ids.teacherA, invalid), "23514");
+
+  await db.query("update student_skills set is_active=false where id=$1", [skill]);
+  await expectWrite("inactive skill", record(ids.teacherA), "42501");
+  await visible(ids.teacherA, 1, 4, "deactivation preserves history");
+  await db.query("update student_skills set is_active=true where id=$1", [skill]);
+  await db.query("delete from guardian_links where student_id=$1 and parent_id=$2", [s1.id, ids.parent1]);
+  await visible(ids.parent1, 0, 0, "unlink removes read access");
+  await expectWrite("unlink removes insert", record(ids.parent1, homeRow), "42501");
+  await db.query("insert into guardian_links values ($1,$2,'أم')", [s1.id, ids.parent1]);
+
+  section = "students";
   const acts: Record<string, string> = {};
   for (const [s, t] of [[s1, ids.teacherA], [s2, ids.teacherA], [s3, ids.teacherB]] as const) {
     const log = (await one<{ id: string }>(
@@ -228,12 +320,16 @@ async function main() {
   // ================= الإيقاف =================
   section = "deactivation";
   await db.query("update profiles set is_active = false where id = $1", [ids.teacherA]);
+  await visible(ids.teacherA, 0, 0, "suspended teacher loses skills");
+  await expectWrite("suspended teacher cannot record", record(ids.teacherA), "42501");
   check("deactivated teacher sees no students", count(await as(ids.teacherA, "select id from students")) === 0);
   check("deactivated teacher cannot write logs", !!(await as(ids.teacherA, "insert into daily_logs (student_id, teacher_id, learned_today, behavior_notes) values ($1, $2, 'a', 'b')", [s1.id, ids.teacherA])).error);
   await db.query("update profiles set is_active = true where id = $1", [ids.teacherA]);
   check("reactivated teacher sees students again", count(await as(ids.teacherA, "select id from students")) === 3);
 
   await db.query("update schools set is_active = false where id = $1", [schoolA]);
+  await visible(ids.parent1, 0, 0, "suspended school loses skills");
+  await expectWrite("suspended school cannot record", record(ids.parent1, homeRow), "42501");
   check("suspended school: teacher sees nothing", count(await as(ids.teacherA, "select id from students")) === 0);
   check("suspended school: parent sees nothing", count(await as(ids.parent1, "select id from students")) === 0);
   check("suspended school: admin gets no names", count(await as(ids.adminA, "select * from school_students()")) === 0);
@@ -297,6 +393,10 @@ async function main() {
   await db.query("update profiles set is_active = true where id = $1", [ids.teacherA2]);
   const moved = await as<{ n: number }>(ids.adminA, "select transfer_students($1, $2, $3) as n", [ids.teacherA, ids.teacherA2, [s1.id]]);
   check("admin A transfers one chosen student", moved.rows[0]?.n === 1, moved.error ?? "");
+  await visible(ids.teacherA, 0, 0, "old teacher loses access");
+  await expectWrite("old teacher cannot record", record(ids.teacherA), "42501");
+  await visible(ids.teacherA2, 1, 0, "new teacher sees assignment without previous private text");
+  await expectWrite("new teacher can record", record(ids.teacherA2, { observer_id: ids.teacherA2 }));
   check("receiving teacher now sees the student", count(await as(ids.teacherA2, "select id from students where id = $1", [s1.id])) === 1);
   check("previous teacher no longer sees the student", count(await as(ids.teacherA, "select id from students where id = $1", [s1.id])) === 0);
   check("receiving teacher sees the student's history", count(await as(ids.teacherA2, "select id from daily_logs where student_id = $1", [s1.id])) >= 1);

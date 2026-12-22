@@ -31,7 +31,7 @@
 
 ### اليوم الثاني · المرحلة 2 · تسجيل حقيقي من الطرفين
 
-- [ ] **2.1** أنشئ ترحيلًا إضافيًا في `supabase/migrations/` لجدولي `student_skills` و`skill_observations`. اربطهما بالطالب وطبّق RLS واختبارات العزل في `scripts/test-rls.ts`.
+- [x] **2.1** أنشئ ترحيلًا إضافيًا في `supabase/migrations/` لجدولي `student_skills` و`skill_observations`. اربطهما بالطالب وطبّق RLS واختبارات العزل في `scripts/test-rls.ts`.
 - [ ] **2.2** أضف إجراء حفظ مستقلًا في `app/actions/`. يستنتج الخادم صاحب الملاحظة والبيئة من الحساب ويتحقق من ارتباطه بالطالب. يمنع القيم السالبة وتجاوز مجموع المستقل والموجّه لعدد الفرص.
 - [ ] **2.3** اربط البطاقتين بالحفظ. سجّل الفرص الطبيعية والمبادرات المستقلة والمبادرات بعد تلميح وسياق اللعب. أضف «لم تتح فرصة» و«تعذّرت الملاحظة» دون تسجيل إخفاق.
 
@@ -85,6 +85,9 @@
 | 1.1 | Completed | اجتازت العقود الاختبارات | راجع أحدث تسليم أدناه |
 | 1.2 | Completed | اختُبرت البطاقتان بصورة معزولة | راجع تسليم 1.2 |
 | 1.3 | Completed | نجحت دورة Gemini الفعلية ببيانات سامي | 2.1 عند بدء المرحلة التالية |
+| 2.1 | Completed | المخطط والعزل في PGlite | 2.2 |
+| 2.2 | Pending | إجراء الحفظ | بعد 2.1 |
+| 2.3 | Pending | ربط البطاقتين | بعد 2.2 |
 
 انسخ هذا القالب عند الحاجة لتسليم بند جزئي.
 
@@ -143,6 +146,30 @@
 - Known Issues — انتهت المحاولة الأولى بمهلة HTTP 504. في الثانية اختار Gemini الأداة بمدخلات مطابقة، وانتهت مهلة التفسير بعد 60 ثانية. نجحت الثالثة بعد زيادة مهلة الاختبار المستقل إلى 120 ثانية لكل طلب. الحدّ طلبان في التشغيل الواحد دون إعادة تلقائية. قد يطول زمن الاستجابة أثناء العرض، والمحاكاة متاحة صراحةً. ما زالت بيئة Development على Vercel خالية حسب آخر فحص.
 - Remaining Work / Next Action — اكتملت بنود المرحلة الأولى. توقّف هنا. أول بند لاحق عند التكليف بالمرحلة الثانية هو 2.1 لتهيئة جداول المهارات والملاحظات واختبار العزل محليًا فقط. لا تطبّق ملف التغييرات القديم على النسخة المحدّثة.
 - Handoff Notes — أمر المحاكاة `node --conditions=react-server --env-file=.env.local --import tsx scripts/test-agent-gap.ts`. أضف `--live` فقط للاتصال الفعلي. يحتاج ذلك إعدادات Gemini المحلية وتفعيل الميزة على الخادم.
+
+### تسليم 2.1
+
+- Current Phase — 2
+- Current Task — 2.1
+- Task Status — Completed
+- Last Updated — 2026-12-23 00:55 +05:30
+- Developer — Mohammed Lutfi
+- AI Tool Used — Codex
+- Base Commit — `02b02ba2850becdd27211723469fcb93c6554a85`
+- Completed Work — إنشاء جدولين فقط. تعريف المهارة ثابت بإصدار مستقل، ولا يوجد تعديل أو حذف للمستخدمين. قيود الأعداد ترفض الكسور بدل تقريبها. يمنع المفتاح الفريد تكرار طلب الكاتب نفسه.
+- Modified Files — PLAN-AGENT.md، supabase/migrations/0010_skill_observations.sql، scripts/test-rls.ts
+- Database Changes — student_skills وskill_observations وفهارس وقيود وRLS، بلا بيانات تلقائية.
+- Migration File — `supabase/migrations/0010_skill_observations.sql`
+- Migration Application Status — PGlite محلي مؤقت فقط. لم نطبّق شيئًا عن بُعد. سجل supabase_migrations.schema_migrations مفقود وفق مراجعة الفريق. يُمنع الإصلاح أو الدفع التلقائي.
+- RLS Policies — المهارات للعلاقة الحالية النشطة. يقرأ الكاتب وحده ملاحظته ما دامت العلاقة قائمة. الإدخال للبيئة المطابقة للدور والمهارة النشطة فقط.
+- Tests Performed — npm run test:rls، npm run lint، npm run build، git diff --check.
+- Test Results — نجح 202 فحصًا مع اختبارين إضافيين لتكرار الإسناد وثبات التعريف. نجح البناء بعد تصحيح نوع نتيجة الاستعلام في الاختبار. نجح lint مع تحذير سابق.
+- Integration Test Status — Docker وSupabase CLI غير متاحين على هذا الجهاز. يتبقى اختبار حسابين على Supabase Local.
+- Production Safety Status — لم نقرأ بيانات حقيقية ولم نعدّل الإنتاج أو نجرّب Gemini الحي. الميزة معطّلة افتراضيًا.
+- Known Issues — لم نجد في ملفات GitHub أو إعدادات بناء Vercel أي أمر لتطبيق الترحيلات. تحذير ESLint سابق في scripts/demo-video/lib.mjs:151.
+- Remaining Work — 2.2 التحقق من طلب الحفظ تحت جلسة المستخدم.
+- Next Action — شغّل npm run test:rls ثم راجع app/actions/responses.ts ونفذ saveSkillObservation.
+- Handoff Notes — يملك Mohammed Lutfi مع Codex المرحلة الثانية، ويستلم المطوّر الثاني مع Claude Code المراحل 3–7 بعد القبول.
 
 ## رسالة موحّدة لبدء جلسة Codex أو Claude Code
 
