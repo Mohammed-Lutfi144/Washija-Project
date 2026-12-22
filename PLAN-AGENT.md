@@ -4,6 +4,8 @@
 
 ## ابدأ من هنا
 
+**تحديث 2026-12-23** · 2.1 و2.2 مرفوعتان. 2.3 مفتوحة لاختبار Supabase Local. اقرأ قسم التسليم في آخر الملف قبل الاستئناف. لا تبدأ 3.1 حتى الاعتماد.
+
 **عند إعداد الخطة** كان آخر إصدار تمت مراجعته `0769a09`. جميع بنود التطوير مفتوحة. يبدأ أول شخص بالبند 1.1. عند العودة تُحدّد الخطوة التالية من حالة البنود وسجل التسليم وأحدث كود مشترك.
 
 1. راجع `AGENTS.md` وهذا الملف. افحص `git status -sb` و`git log -5 --oneline`. اجلب آخر معلومات `origin/main` بواسطة `git fetch origin`. على نسخة نظيفة من `main` حدّثها بواسطة `git pull --ff-only origin main`. إذا وُجدت تعديلات محلية فاحفظها بأمان وراجع الفروقات قبل الدمج. لا تمسح عمل زميلك ولا تستخدم الدفع القسري.
@@ -87,7 +89,7 @@
 | 1.3 | Completed | نجحت دورة Gemini الفعلية ببيانات سامي | 2.1 عند بدء المرحلة التالية |
 | 2.1 | Completed | المخطط والعزل في PGlite | 2.2 |
 | 2.2 | Completed | إجراء حفظ مستقل | 2.3 |
-| 2.3 | Pending | ربط البطاقتين | بعد 2.2 |
+| 2.3 | Blocked | ربط البطاقتين | اختبار حسابين محليين |
 
 انسخ هذا القالب عند الحاجة لتسليم بند جزئي.
 
@@ -195,6 +197,150 @@
 - Next Action — شغّل اختبار test-skill-action.mjs بالأمر أعلاه ثم راجع components/skills/observation-card.tsx.
 - Handoff Notes — يملك Mohammed Lutfi مع Codex المرحلة الثانية، ويستلم المطوّر الثاني مع Claude Code المراحل 3–7 بعد القبول.
 
+### تسليم 2.3
+
+- Current Phase — 2
+- Current Task — 2.3
+- Task Status — Blocked
+- Last Updated — 2026-12-23 01:06 +05:30
+- Developer — Mohammed Lutfi
+- AI Tool Used — Codex
+- Base Commit — `20312ab76ca9b6de9939e48ae7d2b33427ffecf1`
+- Completed Work — استبدال المثال الثابت بقراءة الإسناد النشط والملخص الخاص بالكاتب. الحفظ المستقل للمعلّم والأسرة يحمي من التكرار، ويبقي المدخلات عند الفشل ويفصل غياب القياس عن المحاولات. جهّزنا وسيلة إسناد محلية معزولة. الكود في نسخة المطور والملف الخاص فقط، لم يُرفع بعد.
+- Modified Files — PLAN-AGENT.md، app/parent/page.tsx، app/teacher/students/[id]/page.tsx، components/skills/observation-card.tsx، components/skills/observation-panel.tsx، lib/skills/load-card.ts، scripts/prepare-skill-local.ts، scripts/test-skill-action.mjs، scripts/test-skill-ui.mjs
+- Database Changes — لا ترحيلات إضافية. أعاد الاختبار القراءة من PGlite بعد تحديث الواجهة. لم تُنشأ تقارير أو أنشطة أو توثيقات.
+- Migration File — `supabase/migrations/0010_skill_observations.sql`
+- Migration Application Status — PGlite محلي مؤقت فقط. لم نطبّق شيئًا عن بُعد. سجل supabase_migrations.schema_migrations مفقود وفق مراجعة الفريق. يُمنع الإصلاح أو الدفع التلقائي.
+- RLS Policies — المهارات للعلاقة الحالية النشطة. يقرأ الكاتب وحده ملاحظته ما دامت العلاقة قائمة. الإدخال للبيئة المطابقة للدور والمهارة النشطة فقط.
+- Tests Performed — npm run lint، npm run build، npm run test:rls، npm run test:knowledge، npx tsx scripts/test-agent.ts، node --conditions=react-server --import tsx scripts/test-agent-gap.ts (MOCK)، node --experimental-test-module-mocks --conditions=react-server --import tsx scripts/test-skill-action.mjs --browser، git diff --check، git diff --cached --check، فحص الأسرار وإعادة تطبيق الملف على فهرس Git مؤقت.
+- Test Results — نجحت فحوص الجودة والبطاقات بعرضَي 360 و1280 في Chrome مع تحميل جديد. الأرقام 10/9/1 و10/3/5 والباقي 0 و2. تحقّقنا من منع الخلط، ورفض المدخل الخاطئ، وإعادة المحاولة، وغياب الإسناد وتوقف القراءة والحفظ عند التعطيل. رفض سكربت التهيئة العمل داخل المستودع، وبقي ملف البيئة دون تغيير.
+- Integration Test Status — Blocked. تنقل المحاكاة الطلبات بين مكونات React والإجراء وPGlite. لا يوجد إثبات قبول كامل عبر تسجيل الدخول أو Next.js وPostgREST وSupabase Local. لم نختبر إعداد الحسابين بنجاح.
+- Production Safety Status — لم نقرأ بيانات حقيقية ولم نعدّل الإنتاج أو نجرّب Gemini الحي. الميزة معطّلة افتراضيًا.
+- Known Issues — Docker وSupabase CLI غير متاحين على هذا الجهاز. يتبقى اختبار حسابين على Supabase Local. لم نثبت برامج نظام. تحذير ESLint سابق في scripts/demo-video/lib.mjs:151.
+- Remaining Work — اختبار الحسابين واستمرار الحفظ في صفحات التطبيق الفعلية، والتأكد من بقاء الصفحات القديمة سليمة عند التعطيل. أبقِ مربع 2.3 مفتوحًا ولا تبدأ 3.1.
+- Next Action — شغّل git status -sb. إن لم تجد تعديلات 2.3 فاطلب من المطوّر الملف الخاص phase-2.3-20312ab.patch عبر قناة آمنة، ثم اتبع قسم التسليم أدناه. على هذا الجهاز لا تعد تطبيقه.
+- Handoff Notes — يملك Mohammed Lutfi مع Codex المرحلة الثانية، ويستلم المطوّر الثاني مع Claude Code المراحل 3–7 بعد القبول.
+
 ## رسالة موحّدة لبدء جلسة Codex أو Claude Code
 
 > اقرأ AGENTS.md وPLAN-AGENT.md وافحص حالة Git وآخر تسليم. حدّد أول بند متاح للاستلام وتحقق من آخر نتيجة في الكود. أكمل هذا البند من موضع التوقف سواء بدأه Codex أو Claude Code. لا تكرر المنجز أو تعدّل بندًا يعمل عليه زميلي. شغّل اختبار القبول، ثم حدّث مربع البند وسجل التسليم. عند التعثر اترك البند مفتوحًا وحدّد الخطوة التالية بدقة. لا تنشر أو تطبّق ترحيلًا على الإنتاج دون تكليف بذلك.
+
+## Handoff from Codex to Claude Code
+
+### 1. Project Overview
+
+وَشيجة تربط المعلّم والأسرة لمتابعة تعميم مهارة طلب المساعدة أثناء اللعب. الأولوية في الهاكاثون هي قياس فرص طبيعية ومبادرات مستقلة وأخرى بعد تلميح. لا نؤخّر المساعدة ولا نعدّ غياب الملاحظة إخفاقًا.
+
+### 2. Development Ownership
+
+- المرحلة 1 — Mohammed Lutfi مع Codex، مكتملة.
+- المرحلة 2 — Mohammed Lutfi مع Codex، بانتظار اختبار القبول.
+- المراحل 3–7 — المطوّر الثاني مع Claude Code بعد اعتماد المرحلة 2. نسّقا قبل لمس 2.3 لتجنّب العمل المتزامن.
+
+### 3. Current Project Status
+
+**Blocked عند 2.3**. آخر مرحلة مكتملة هي الأولى. يحتوي GitHub على 2.1 و2.2 وسجل التسليم. واجهة GitHub الحالية ما زالت تجربة المرحلة الأولى. لا تختبر الحفظ فيها قبل استلام التغييرات الثمانية الخاصة بالبند 2.3. نسخة جهاز المطوّر تحتوي عليها بالفعل. لم يُثبّت Docker أو Supabase CLI بناءً على قرار صاحب المشروع.
+
+### 4. Completed Tasks and Commits
+
+| المهمة | الالتزام المؤكد على main |
+|---|---|
+| 1.1 العقود | [5b3ff18](https://github.com/Mohammed-Lutfi144/Washija-Project/commit/5b3ff18fe55af2ff9947298247b57ff16eaee1f1) |
+| 1.2 البطاقات الأولية | [4d6eeec](https://github.com/Mohammed-Lutfi144/Washija-Project/commit/4d6eeec038452bb4e59c95541effb1c46c60b9f0) |
+| 1.3 استدعاء الأداة | [02b02ba](https://github.com/Mohammed-Lutfi144/Washija-Project/commit/02b02ba2850becdd27211723469fcb93c6554a85) |
+| 2.1 المخطط والعزل | [2654744](https://github.com/Mohammed-Lutfi144/Washija-Project/commit/2654744438947186008f57acba765fb25bbd28e2) |
+| 2.2 إجراء الحفظ | [20312ab](https://github.com/Mohammed-Lutfi144/Washija-Project/commit/20312ab76ca9b6de9939e48ae7d2b33427ffecf1) |
+
+لا يوجد التزام قبول لـ 2.3. الملف الخاص `phase-2.3-20312ab.patch` مبني على `20312ab` ويستثني الخطة وAGENTS.md وأي ملف بيئة. نُفذ فحص المطابقة على فهرس مؤقت. بصمة SHA-256 للنسخة المسلّمة:
+
+```text
+8BB997DD25BBD1B0E30279A7EE2977DB59F815D65AC5DE9F976A6C4A3DBC4F3E
+```
+
+### 5. Architecture Summary
+
+- في المستودع يتحقق `app/actions/skill-observations.ts` من المدخلات باستخدام `lib/contracts/agent.ts`، ويستعمل `lib/auth.ts` و`lib/supabase/server.ts` و`lib/dates.ts` ويعيد التحقق من مسار الطرف المعني.
+- في الملف الخاص تستدعي صفحتا ملف الطالب والأسرة `components/skills/observation-panel.tsx`. يقرأ `lib/skills/load-card.ts` إسناد `help` النشط وملخص آخر ملاحظة لصاحب الجلسة دون الملاحظة النصية. تعرض `components/skills/observation-card.tsx` النموذج وتجمع المحاولات. غياب الإسناد أو فشل القراءة يعطي رسالة صريحة.
+- لا تقرأ هذه المسارات من بيانات سامي الثابتة. لا تُخزّن الملاحظة في المتصفّح بعد مغادرة الصفحة. لا ينشئ الحفظ تقريرًا أو نشاطًا ولا يشغّل Gemini.
+
+### 6. Database Schema
+
+| الجدول | الحقول |
+|---|---|
+| `student_skills` | `id uuid PK`، `student_id uuid FK → students`، `skill_key, name, definition text`، `definition_version integer`، `is_active boolean`، `created_at timestamptz` |
+| `skill_observations` | `id uuid PK`، `student_skill_id uuid FK → student_skills`، `observer_id uuid FK → profiles`، `request_id uuid`، `environment, status, context text`، `prompt_type, note text nullable`، `opportunities, independent, prompted numeric`، `observed_on date`، `created_at timestamptz` |
+
+الربط بالطالب من الإسناد وحده. الإسناد فريد بالطالب والمفتاح والإصدار، وله فهرس فريد جزئي لنسخة نشطة واحدة لكل طالب ومفتاح. لا يتغيّر إلا علم النشاط. المراجع تمنع الحذف التبعي للسجل. فهرس الملاحظات بالمهارة والبيئة والتاريخ ووقت الإنشاء. الأعداد صحيحة غير سالبة ويُرفض الكسر قبل التقريب. مجموع نوعي المبادرات لا يتجاوز الفرص. `observed` يتطلب فرصًا موجبة و`no_opportunity` و`unobserved` تتطلب أصفارًا. التلميح واحد من `verbal/gesture/model/other` عند وجود مبادرة موجّهة فقط. السياق مطلوب والنص الاختياري حتى 500 حرف. لا تُخزّن النسب.
+
+المفتاح الفريد `(observer_id, request_id)` يمنع ازدواج الطلب بما فيه طلبان متزامنان. لا يُقبل تعارض 23505 كنجاح إلا بعد مطابقة المحتوى المحفوظ. يتغيّر المعرّف للملاحظة المستقلة حتى في اليوم نفسه.
+
+### 7. Database Migration Status
+
+`supabase/migrations/0010_skill_observations.sql` طُبّق في PGlite مؤقت مع الترحيلات السابقة و`supabase/tests/auth-stub.sql`. لا تطبيق على Supabase Local بعد، ولا تطبيق بعيد. أبلغ الفريق عن غياب `supabase_migrations.schema_migrations` رغم وجود الجداول القديمة. لا تنفّذ repair أو db push أو ترحيلات سابقة على المشروع البعيد. لا توجد خطوة ترحيل ضمن أوامر البناء المفحوصة. لا تغيّر Vercel أو مفاتيح الإنتاج.
+
+### 8. Security and RLS
+
+تتحقق `requireRole` من الجلسة والنشاط والدور وشرط تغيير كلمة المرور. تحدد الجلسة الكاتب وبيئته. تستخدم RLS دوال `private.can_view_student` و`is_teacher_of` و`is_guardian_of` التي تتحقق من المدرسة والعلاقة والنشاط عبر `me_active`. يكتب المعلم في school والأسرة في home بتاريخ الرياض فقط. يقرأ الكاتب وحده ملاحظته مع استمرار الصلة. بعد النقل يستطيع المعلّم الجديد تسجيل ملاحظة دون الاطلاع على نص المعلّم السابق. لا كتابة عند تعطيل المهارة. لا وصول للمجهول أو الإداريين ولا UPDATE أو DELETE للمستخدم. لا تستخدم مفتاح الخدمة في مسار القراءة والحفظ. لا تفتح النصوص الحرة لتجميع المرحلة الثالثة.
+
+### 9. Environment Setup
+
+اختُبر Node 24.12 وnpm 11.6 وNext.js 16.4.6. راجع دليل Next المحلي قبل تعديل الشيفرة. ثبّت الاعتماديات بـ `npm ci` في نسخة إعداد جديدة. أسماء متغيرات الاختبار المحلي هي `NEXT_PUBLIC_SUPABASE_URL` و`NEXT_PUBLIC_SUPABASE_ANON_KEY` و`SUPABASE_SERVICE_ROLE_KEY` و`DEMO_PASSWORD` و`NEXT_PUBLIC_APP_URL` و`ENABLE_SKILL_AGENT`. لا حاجة إلى Gemini. لا تنسخ أي ملف بيئة من الجهاز أو من Vercel. لا يكفي كون اسم الملف محليًا لإثبات عزل القاعدة.
+
+**إعداد مقترح لاختبار الحسابين، لم ينفّذ على هذا الجهاز.** استخدم جهازًا لديه Docker ومحرك محلي وSupabase CLI في PATH، وتحقّق من عدم وجود حاويات أو مجلد أو مشروع قائم بالاسم أدناه. لا تعد ضبط أي قاعدة قائمة.
+
+1. من المستودع بعد المزامنة، صدّر الملفات المتتبعة فقط بأمر `git archive --format=zip --output=../washijah-skills-sandbox.zip HEAD` إلى مسار جديد. فكها خارج المستودع في مجلد جديد اسمه `washijah-skills-sandbox`. استخدم طرفية لا ترث متغيرات الإنتاج.
+2. في النسخة المصدرة، إن غابت ملفات 2.3، تحقّق من بصمة الملف الخاص ثم نفذ `git apply --check <patch-path>` و`git apply <patch-path>` مع استبدال المسار. توقف إذا اختلفت النسخة. لا تعد تطبيق الملف على نسخة تحتوي على العمل.
+3. نفذ `npm ci` ثم `supabase init`. تحقّق أن project_id هو اسم المجلد، والمنفذ 54321 محلي، ولا ربط بمشروع بعيد. شغّل `supabase start` محليًا في النسخة المعزولة مع حجب مخرجات المفاتيح. تأكد من تطبيق الملفات 0001–0010 في هذا المكدّس الجديد فقط. لا تستخدم ملف auth-stub مع Supabase.
+4. شغّل `node --import tsx scripts/prepare-skill-local.ts` مرة واحدة. يتحقق من العزل والاتصال المحلي وغياب مستخدمي Auth، وينشئ حسابين مصطنعين ومدرسة وطالبًا ومهارة دون تقرير. يستخدم صلاحية التهيئة محليًا فقط. ينشئ ملفًا حصريًا جديدًا للنسخة المصدرة. رفض التشغيل في المشروع الأصلي واحتفظ بالملف السابق كما هو. لم تُختبر التهيئة الناجحة بعد.
+5. شغّل `npm run dev -- --hostname 127.0.0.1 --port 3100`. افتح /login في سياقين منفصلين للمتصفح واستعمل زرّي الدخول التجريبيين. لا تنقل ملف البيئة إلى المستودع أو المحادثة.
+
+### 10. Testing Guide
+
+نجحت الفحوص التالية في نسخة التطوير مع تغييرات 2.3. يحتاج اختبار Chrome إلى بناء CSS واعتماد Playwright الموجود في `scripts/demo-video` الذي جُهّز سابقًا بالأمر `npm ci --prefix scripts/demo-video --ignore-scripts`. لا تشغّل أوامر التسجيل أو التنظيف أو seed.
+
+```sh
+npm run lint
+npm run build
+npm run test:rls
+npm run test:knowledge
+npx tsx scripts/test-agent.ts
+node --conditions=react-server --import tsx scripts/test-agent-gap.ts
+node --experimental-test-module-mocks --conditions=react-server --import tsx scripts/test-skill-action.mjs
+node --experimental-test-module-mocks --conditions=react-server --import tsx scripts/test-skill-action.mjs --browser
+git diff --check
+git diff --cached --check
+```
+
+نجح 202 فحص RLS واختباران إضافيان، ونجحت البطاقتان في Chrome عند 360 و1280 بكسل، مع إعادة التحميل وفشل الحفظ وإعادة المحاولة. يستخدم الاختبار واجهة React والإجراء وPostgres المضمّن مع نقل وجلسة مُحاكيين. لا يُثبت ذلك تكامل Supabase الحقيقي.
+
+**القبول المتبقي أولًا**. في المكدّس المحلي أعلاه احفظ للطالب نفسه 10/9/1 بالمدرسة و10/3/5 بالمنزل، وتحقق من الباقي 0 و2 بعد التحديث. اختبر غياب الفرصة وتعذّر الملاحظة والقيم الصفرية وعدم جمعهما مع محاولات. تحقّق من عدم نشوء تقارير أو أنشطة ومن منع تكرار الطلب ومن العزل عن حساب غير مرتبط. أعد تشغيل نسخة الاختبار مع تعطيل الميزة، وتحقق من اختفاء البطاقات وعمل الصفحات القديمة وعدم الاستعلام عن الجدولين. احتفظ بنتائج حقيقية قبل اعتماد 2.3. أعد تطبيق التغييرات التي اجتازت القبول في المستودع الصحيح وحدّث الخطة، ثم اختبر وارفع الملفات المعنيّة فقط.
+
+### 11. Agent Integration
+
+`lib/agent/runner.ts` يختبر `calculate_generalization_gap` في `lib/agent/tools/gap.ts` ببيانات `demo-data.ts` فقط. MOCK لا يتصل بالنموذج وأعاد 90٪ و30٪ و60 نقطة. نجح LIVE في المرحلة الأولى فقط بعد مهلات HTTP 504، حتى 120 ثانية لكل طلب وبحد طلبين. لا يُستدعى الوكيل عند الحفظ. لا تستخدم --live أثناء استكمال المرحلة الثانية.
+
+### 12. Technical Decisions
+
+اخترنا ربط الإسناد بإصدار غير قابل لإعادة الكتابة، وعدم تضمين هوية المستخدم والبيئة في مدخلات الحفظ، والفصل بين عدم الملاحظة وعدم استخدام المهارة. في الواجهة المسندة المفتاح `help` هو نطاق العرض الحالي، وملخص الكاتب لا يتضمن نصه الحر. العلم الخادمي يُفعّل فقط عند القيمة النصية true. لا تُفعّله على قاعدة بعيدة.
+
+### 13. Known Issues and Technical Debt
+
+- راجع تحذير ESLint القديم في `scripts/demo-video/lib.mjs:151`. تعرض Node تحذيرًا تجريبيًا لمحاكاة الوحدات. إعداد WSL وDocker لم يُنفّذ.
+- 3 — صمّم قراءة محمية للمجاميع دون كشف النصوص. اجمع الفرص الفعلية القابلة للمقارنة حسب الفترة والتعريف واعرض البسط والمقام والاتجاه. احتفظ بالدقة حتى العرض. لا تتوقع عند نقص البيانات.
+- 4 — قِس زمن الطلبين منفصلين وعالج مهلة 120 ثانية. افصل التحليل عن الحفظ واعرض الانتظار وميّز المحاكاة عن الاتصال الحي. حافظ على الحسابات دون نموذج. اختبر اختيار الأداة وتأثير إجابة الأسرة على التوصية.
+- 5 — اعتماد المعلّم ثم قبول الأسرة قبل التفعيل.
+- 6 — قارن قبل التدخل وبعده لكل بيئة، ولا تعتبر انخفاض الفجوة وحده تحسنًا.
+- 7 — اختبر الرحلة والانقطاع وجرّب العرض وجهز نسخة احتياطية.
+
+### 14. Next Task
+
+- Current Phase — 2
+- Phase Status — Blocked
+- Next Task — استكمال قبول 2.3 قبل 3.1.
+- Current Owner — Mohammed Lutfi مع Codex. يستلم Claude Code عند التنسيق.
+- Handoff Status — مسودة تسليم للاستئناف، لم تُعتمد المرحلة الثالثة.
+- ابدأ بـ `AGENTS.md` ثم هذا القسم. أول أمر `git status -sb` وأول اختبار `npm run test:rls`. تأكّد من استلام الملف الخاص وتطابقه قبل اختبار الحسابين.
+
+### 15. Claude Code Startup Prompt
+
+> استلم مشروع وَشيجة على main. اقرأ AGENTS.md وPLAN-AGENT.md وقسم Handoff from Codex to Claude Code. افحص git status -sb وgit log -8 --oneline ثم git fetch origin. زامن بـ git pull --ff-only origin main عند نظافة النسخة. احفظ عمل الطرف الآخر ولا تكرر المكتمل. راجع أحدث تسليم، وشغّل npm run test:rls. إذا بقيت 2.3 مفتوحة فنسّق مع Mohammed لاستلام الملف الخاص وتحقيق قبول الحسابين في Supabase Local قبل أي عمل في المرحلة 3. لا تعد تطبيق ملف موجود، ولا تطبّق ترحيلات بعيدة، ولا تستخدم بيانات حقيقية. حدّث الخطة بنتائج الاختبارات الفعلية. بعد اعتماد المرحلة الثانية ابدأ 3.1 وفق خطة المراحل 3–7. بعد كل بند مكتمل اختبر وراجع الأسرار وحدّث سجل الاستئناف وأنشئ Commit مستقلًا وPush آمنًا إلى main وتحقّق من SHA المشترك.
