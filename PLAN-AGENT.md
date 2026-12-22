@@ -23,7 +23,7 @@
 
 ### اليوم الأول · المرحلة 1 · مسار يعمل ببيانات تجريبية
 
-- [ ] **1.1** عرّف في `lib/contracts/agent.ts` شكل الملاحظة والنتيجة والسؤال والخطة وحالات الاعتماد باستخدام TypeScript وZod. أضف مثالًا لا يتضمن أي بيانات حقيقية.
+- [x] **1.1** عرّف في `lib/contracts/agent.ts` شكل الملاحظة والنتيجة والسؤال والخطة وحالات الاعتماد باستخدام TypeScript وZod. أضف مثالًا لا يتضمن أي بيانات حقيقية.
 - [ ] **1.2** استخدم المثال في بطاقة المعلّم داخل ملف الطالب وبطاقة الأسرة في `app/parent/page.tsx`. اعرض تعريف المهارة نفسه في البطاقتين.
 - [ ] **1.3** اختبر من الخادم استدعاء أداة حساب واحدة بواسطة `@google/genai`. جهّز مصدرًا تجريبيًا معلّمًا بوضوح إذا تعذرت الخدمة، وسجّل نتيجة الاتصال الفعلية.
 
@@ -82,7 +82,7 @@
 
 | البند | الحالة ومن يعمل عليه | آخر نتيجة مثبتة | موضع الاستئناف والعائق |
 |---|---|---|---|
-| 1.1 | متاح | الخطة فقط، لم يبدأ التنفيذ | تعريف الملاحظة والنتيجة في `lib/contracts/agent.ts` |
+| 1.1 | Completed | اجتازت العقود الاختبارات | راجع أحدث تسليم أدناه |
 
 انسخ هذا القالب عند الحاجة لتسليم بند جزئي.
 
@@ -95,6 +95,17 @@
 أول خطوة محددة للمستلم واختبار نجاحها
 العائق إن وجد، والبند المستقل الممكن تنفيذه
 ```
+
+### تسليم 1.1
+
+- Current Phase 1 · Current Task 1.1 · Task Status Completed
+- Last Updated 2026-12-22 · Developer Mohammed Lutfi · AI Tool Used Codex
+- Completed Work — عقود Zod وفصل التلميح عن وسيلة التواصل ومثال سامي ٩٠٪ و٣٠٪.
+- Modified Files — PLAN-AGENT.md، lib/contracts/agent.ts، lib/agent/demo-data.ts، scripts/test-agent.ts
+- Tests Performed / Test Results — نجحت lint وbuild وtest:rls وtest:knowledge وtsx scripts/test-agent.ts. تحذير قديم في scripts/demo-video/lib.mjs:151.
+- Known Issues — لا يوجد عائق للبند
+- Remaining Work / Next Action — 1.2 دمج بطاقتي الملاحظة مع مفتاح خادمي.
+- Handoff Notes — ابدأ من التزام [Phase 1.1] على main بعد المزامنة.
 
 ## رسالة موحّدة لبدء جلسة Codex أو Claude Code
 
