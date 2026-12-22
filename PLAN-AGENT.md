@@ -25,7 +25,7 @@
 
 - [x] **1.1** عرّف في `lib/contracts/agent.ts` شكل الملاحظة والنتيجة والسؤال والخطة وحالات الاعتماد باستخدام TypeScript وZod. أضف مثالًا لا يتضمن أي بيانات حقيقية.
 - [x] **1.2** استخدم المثال في بطاقة المعلّم داخل ملف الطالب وبطاقة الأسرة في `app/parent/page.tsx`. اعرض تعريف المهارة نفسه في البطاقتين.
-- [ ] **1.3** اختبر من الخادم استدعاء أداة حساب واحدة بواسطة `@google/genai`. جهّز مصدرًا تجريبيًا معلّمًا بوضوح إذا تعذرت الخدمة، وسجّل نتيجة الاتصال الفعلية.
+- [x] **1.3** اختبر من الخادم استدعاء أداة حساب واحدة بواسطة `@google/genai`. جهّز مصدرًا تجريبيًا معلّمًا بوضوح إذا تعذرت الخدمة، وسجّل نتيجة الاتصال الفعلية.
 
 بعد 1.1 يمكن تنفيذ 1.2 و1.3 بالتوازي. **القبول** يعرض الحسابان المهارة نفسها. إيقاف الميزة يعيد السلوك القديم. إذا تعذّر اتصال النموذج يبقى فحص الاتصال مفتوحًا حتى المرحلة 4، وتستمر أعمال البيانات.
 
@@ -83,6 +83,8 @@
 | البند | الحالة ومن يعمل عليه | آخر نتيجة مثبتة | موضع الاستئناف والعائق |
 |---|---|---|---|
 | 1.1 | Completed | اجتازت العقود الاختبارات | راجع أحدث تسليم أدناه |
+| 1.2 | Completed | اختُبرت البطاقتان بصورة معزولة | راجع تسليم 1.2 |
+| 1.3 | Completed | نجحت دورة Gemini الفعلية ببيانات سامي | 2.1 عند بدء المرحلة التالية |
 
 انسخ هذا القالب عند الحاجة لتسليم بند جزئي.
 
@@ -117,6 +119,30 @@
 - Known Issues — لم تُختبر الحسابات المسجلة لتجنب تحديث تقرير حقيقي. تسجيل دخول Vercel معلق.
 - Remaining Work / Next Action — 1.3 اختبار أداة الفجوة ببيانات سامي.
 - Handoff Notes — ابدأ من التزام [Phase 1.2] على main بعد المزامنة.
+
+### تسليم 1.3 الأول · 2026-12-22 (سجل سابق)
+
+- Current Phase 1 · Current Task 1.3 · Task Status Blocked
+- Last Updated 2026-12-22 · Developer Mohammed Lutfi · AI Tool Used Codex
+- Completed Work — أداة calculate_generalization_gap ودورة runDemo الخادمية ببيانات سامي فقط، وبحد طلبين. التفسير اختيار من نصين عربيين مضبوطين للمثال.
+- Modified Files — PLAN-AGENT.md، lib/agent/tools/gap.ts، lib/agent/runner.ts، scripts/test-agent-gap.ts
+- Tests Performed / Test Results — نجحت lint وbuild وtest:rls وtest:knowledge وtsx scripts/test-agent.ts. تحذير قديم في scripts/demo-video/lib.mjs:151. نجح `node --conditions=react-server --env-file=.env.local --import tsx scripts/test-agent-gap.ts` بالمحاكاة فقط (90 و30 و60، العكس والتساوي وغياب البيانات والفرص والمدخل الخاطئ وانقطاع الاتصال وتعارض الأرقام).
+- تحديث Vercel في 2026-12-22 — نجح تسجيل الدخول على جهاز التطوير. طابقنا النطاق `washijah.vercel.app` مع المشروع الموجود `washija1/washija-project` وتحققنا من معرّفه بعد الربط. سحبت الأداة إعدادات Development تلقائيًا وحافظت على إعدادَي التشغيل المحليين. أكّد `vercel env list --environment development` أن هذه البيئة لا تحتوي على متغيرات للمشروع. لم نسحب مفاتيح Production ولم نغيّر إعدادات Vercel.
+- Known Issues — لا يتوفر `GEMINI_API_KEY` أو `GEMINI_MODEL` في Development. لم يُختبر دعم النموذج أو الاتصال الحقيقي.
+- Remaining Work / Next Action — من 4d6eeec طبّق ملف phase-1.3.patch الخاص على نسخة نظيفة إن لم تكن التغييرات موجودة. بعد توفير متغيرَي Gemini محليًا من مصدر مأذون به، شغّل `node --conditions=react-server --env-file=.env.local --import tsx scripts/test-agent-gap.ts --live` ببيانات سامي فقط وتحقق من LIVE ثم أعد الفحوص وحدّث السجل وارفع 1.3 فقط. لا تسحب مفاتيح Production دون موافقة صريحة.
+- Handoff Notes — التغييرات محلية حتى نجاح الاتصال. لا تبدأ المرحلة الثانية.
+
+### استئناف 1.3 · 2026-12-23
+
+- Current Phase 1 · Current Task 1.3 · Task Status Completed
+- Last Updated 2026-12-23 · Developer Mohammed Lutfi · AI Tool Used Codex
+- Completed Work — تحقّقنا من تحميل Next.js لكل متغيرات المثال من الملف المحلي الذي وفّره المطوّر. بعد النسخ الاحتياطي أعدنا عنوان التشغيل المحلي ومفتاح الميزة فقط. لم نسحب متغيرات Production ولم نتصل بقاعدة Supabase. يرسل الاختبار أعداد سامي المصطنعة فقط إلى النموذج المضبوط محليًا.
+- Modified Files — `PLAN-AGENT.md`، `lib/agent/runner.ts`، `lib/agent/tools/gap.ts`، `scripts/test-agent-gap.ts`، وتصدير الدالة الموجودة `forGemini` من `lib/ai/gemini.ts` لإعادة استخدام تهيئة مخطط Zod دون تغيير سلوك التقارير أو المحادثات.
+- Tests Performed / Test Results — نجحت `npm run lint` و`npm run build` و`npm run test:rls` و`npm run test:knowledge` و`npx tsx scripts/test-agent.ts` واختبار الأداة بالمحاكاة. تشمل الاختبارات رفض تغيير الأرقام وعكس الاتجاه وتضمين أرقام غير متحققة في السؤال. بقي تحذير lint سابق في `scripts/demo-video/lib.mjs:151`.
+- نتيجة LIVE — نجح الاستدعاء الحقيقي لدالة `calculate_generalization_gap` ثم إعادة النتيجة إلى Gemini. تحقّقنا من نسب الاستقلالية 90٪ للمدرسة و30٪ للمنزل والفارق 60 نقطة مئوية لصالح المدرسة. اختار النموذج المقارنة العربية المطابقة وكتب سؤالًا للأسرة «كيف تكون طبيعة ظروف اللعب في الأوقات التي يبادر فيها سامي بطلب المساعدة؟».
+- Known Issues — انتهت المحاولة الأولى بمهلة HTTP 504. في الثانية اختار Gemini الأداة بمدخلات مطابقة، وانتهت مهلة التفسير بعد 60 ثانية. نجحت الثالثة بعد زيادة مهلة الاختبار المستقل إلى 120 ثانية لكل طلب. الحدّ طلبان في التشغيل الواحد دون إعادة تلقائية. قد يطول زمن الاستجابة أثناء العرض، والمحاكاة متاحة صراحةً. ما زالت بيئة Development على Vercel خالية حسب آخر فحص.
+- Remaining Work / Next Action — اكتملت بنود المرحلة الأولى. توقّف هنا. أول بند لاحق عند التكليف بالمرحلة الثانية هو 2.1 لتهيئة جداول المهارات والملاحظات واختبار العزل محليًا فقط. لا تطبّق ملف التغييرات القديم على النسخة المحدّثة.
+- Handoff Notes — أمر المحاكاة `node --conditions=react-server --env-file=.env.local --import tsx scripts/test-agent-gap.ts`. أضف `--live` فقط للاتصال الفعلي. يحتاج ذلك إعدادات Gemini المحلية وتفعيل الميزة على الخادم.
 
 ## رسالة موحّدة لبدء جلسة Codex أو Claude Code
 

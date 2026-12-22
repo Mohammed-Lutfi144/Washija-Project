@@ -28,7 +28,7 @@ export type Prompt = { system: string; user: string };
 /** قيود الأطوال والأعداد تُعقّد المخطط فيرفضه Gemini («too many states»)؛ نرسل الأنواع والحقول والقيم المسموحة فقط،
  * ويبقى التحقق الكامل بـ Zod على الخادم. */
 const HEAVY_KEYS = new Set(["maxLength", "minLength", "maxItems", "minItems", "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "pattern", "format"]);
-function forGemini(node: unknown): unknown {
+export function forGemini(node: unknown): unknown {
   if (Array.isArray(node)) return node.map(forGemini);
   if (node && typeof node === "object") {
     return Object.fromEntries(
