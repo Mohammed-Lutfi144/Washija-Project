@@ -32,7 +32,7 @@
 ### اليوم الثاني · المرحلة 2 · تسجيل حقيقي من الطرفين
 
 - [x] **2.1** أنشئ ترحيلًا إضافيًا في `supabase/migrations/` لجدولي `student_skills` و`skill_observations`. اربطهما بالطالب وطبّق RLS واختبارات العزل في `scripts/test-rls.ts`.
-- [ ] **2.2** أضف إجراء حفظ مستقلًا في `app/actions/`. يستنتج الخادم صاحب الملاحظة والبيئة من الحساب ويتحقق من ارتباطه بالطالب. يمنع القيم السالبة وتجاوز مجموع المستقل والموجّه لعدد الفرص.
+- [x] **2.2** أضف إجراء حفظ مستقلًا في `app/actions/`. يستنتج الخادم صاحب الملاحظة والبيئة من الحساب ويتحقق من ارتباطه بالطالب. يمنع القيم السالبة وتجاوز مجموع المستقل والموجّه لعدد الفرص.
 - [ ] **2.3** اربط البطاقتين بالحفظ. سجّل الفرص الطبيعية والمبادرات المستقلة والمبادرات بعد تلميح وسياق اللعب. أضف «لم تتح فرصة» و«تعذّرت الملاحظة» دون تسجيل إخفاق.
 
 يمكن تجهيز نموذج 2.3 على العقد أثناء تنفيذ 2.1 و2.2. **القبول** تبقى الملاحظات بعد إعادة تحميل الصفحتين، ولا يولّد حفظها تقريرًا، ولا يستطيع حساب غير مرتبط بالطفل قراءتها أو تعديلها.
@@ -86,7 +86,7 @@
 | 1.2 | Completed | اختُبرت البطاقتان بصورة معزولة | راجع تسليم 1.2 |
 | 1.3 | Completed | نجحت دورة Gemini الفعلية ببيانات سامي | 2.1 عند بدء المرحلة التالية |
 | 2.1 | Completed | المخطط والعزل في PGlite | 2.2 |
-| 2.2 | Pending | إجراء الحفظ | بعد 2.1 |
+| 2.2 | Completed | إجراء حفظ مستقل | 2.3 |
 | 2.3 | Pending | ربط البطاقتين | بعد 2.2 |
 
 انسخ هذا القالب عند الحاجة لتسليم بند جزئي.
@@ -169,6 +169,30 @@
 - Known Issues — لم نجد في ملفات GitHub أو إعدادات بناء Vercel أي أمر لتطبيق الترحيلات. تحذير ESLint سابق في scripts/demo-video/lib.mjs:151.
 - Remaining Work — 2.2 التحقق من طلب الحفظ تحت جلسة المستخدم.
 - Next Action — شغّل npm run test:rls ثم راجع app/actions/responses.ts ونفذ saveSkillObservation.
+- Handoff Notes — يملك Mohammed Lutfi مع Codex المرحلة الثانية، ويستلم المطوّر الثاني مع Claude Code المراحل 3–7 بعد القبول.
+
+### تسليم 2.2
+
+- Current Phase — 2
+- Current Task — 2.2
+- Task Status — Completed
+- Last Updated — 2026-12-23 01:00 +05:30
+- Developer — Mohammed Lutfi
+- AI Tool Used — Codex
+- Base Commit — `2654744438947186008f57acba765fb25bbd28e2`
+- Completed Work — saveSkillObservation يتحقق من المفتاح وrequireRole وعقد Zod، ويأخذ المعرّف والبيئة من الجلسة ويفحص الإسناد النشط تحت RLS. يحدّث مسار الطالب أو الأسرة. عند 23505 يقارن السجل الخاص بالكاتب بالمحتوى قبل الإقرار بإعادة الطلب.
+- Modified Files — PLAN-AGENT.md، app/actions/skill-observations.ts، scripts/test-skill-action.mjs
+- Database Changes — لا ترحيل إضافي. اعتماد المعرّف الفريد للكاتب والطلب منذ 2654744.
+- Migration File — `supabase/migrations/0010_skill_observations.sql`
+- Migration Application Status — PGlite محلي مؤقت فقط. لم نطبّق شيئًا عن بُعد. سجل supabase_migrations.schema_migrations مفقود وفق مراجعة الفريق. يُمنع الإصلاح أو الدفع التلقائي.
+- RLS Policies — المهارات للعلاقة الحالية النشطة. يقرأ الكاتب وحده ملاحظته ما دامت العلاقة قائمة. الإدخال للبيئة المطابقة للدور والمهارة النشطة فقط.
+- Tests Performed — npm run lint، npm run build، npm run test:rls، npm run test:knowledge، npx tsx scripts/test-agent.ts، node --conditions=react-server --import tsx scripts/test-agent-gap.ts (MOCK)، node --experimental-test-module-mocks --conditions=react-server --import tsx scripts/test-skill-action.mjs
+- Test Results — نجح البناء وlint و202 فحص RLS والمعرفة والعقود وMOCK (90 و30 و60). نجح استدعاء الإجراء مباشرة لاختبار التعطيل، غياب الجلسة، طالب غير مرتبط، تزوير الحقول، الإسناد المتوقف، أخطاء النقل والقاعدة، التزامن، التعارض، وتسجيل حالات الأسرة.
+- Integration Test Status — إجراء حقيقي مع requireRole وPGlite مؤقت ومحاكاة نقل Supabase وواجهات الطلب في Next.js. Docker وSupabase CLI غير متاحين على هذا الجهاز. يتبقى اختبار حسابين على Supabase Local.
+- Production Safety Status — لم نقرأ بيانات حقيقية ولم نعدّل الإنتاج أو نجرّب Gemini الحي. الميزة معطّلة افتراضيًا.
+- Known Issues — محاكاة الوحدات تتطلب Node يدعم --experimental-test-module-mocks. تحذير ESLint سابق في scripts/demo-video/lib.mjs:151.
+- Remaining Work — 2.3 ربط الواجهة بالإسناد الحقيقي وملخص الملاحظة الأخيرة ثم التحقق من استمرارية الحفظ بحسابين.
+- Next Action — شغّل اختبار test-skill-action.mjs بالأمر أعلاه ثم راجع components/skills/observation-card.tsx.
 - Handoff Notes — يملك Mohammed Lutfi مع Codex المرحلة الثانية، ويستلم المطوّر الثاني مع Claude Code المراحل 3–7 بعد القبول.
 
 ## رسالة موحّدة لبدء جلسة Codex أو Claude Code
