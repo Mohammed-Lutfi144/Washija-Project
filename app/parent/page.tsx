@@ -1,3 +1,5 @@
+import { ObservationCard } from "@/components/skills/observation-card";
+import { skillAgentEnabled } from "@/lib/agent/enabled";
 import { CalendarHeart } from "lucide-react";
 import { saveActivityResponse } from "@/app/actions/responses";
 import { MarkRead } from "@/components/mark-read";
@@ -57,6 +59,8 @@ export default async function ParentHome() {
             : `هنا تتابعون يوم ${child.full_name} في المركز.`}
         </p>
       </Card>
+
+      {skillAgentEnabled() && <ObservationCard environment="home" />}
 
       {report && latest ? (
         <>

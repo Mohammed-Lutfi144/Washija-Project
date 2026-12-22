@@ -24,7 +24,7 @@
 ### اليوم الأول · المرحلة 1 · مسار يعمل ببيانات تجريبية
 
 - [x] **1.1** عرّف في `lib/contracts/agent.ts` شكل الملاحظة والنتيجة والسؤال والخطة وحالات الاعتماد باستخدام TypeScript وZod. أضف مثالًا لا يتضمن أي بيانات حقيقية.
-- [ ] **1.2** استخدم المثال في بطاقة المعلّم داخل ملف الطالب وبطاقة الأسرة في `app/parent/page.tsx`. اعرض تعريف المهارة نفسه في البطاقتين.
+- [x] **1.2** استخدم المثال في بطاقة المعلّم داخل ملف الطالب وبطاقة الأسرة في `app/parent/page.tsx`. اعرض تعريف المهارة نفسه في البطاقتين.
 - [ ] **1.3** اختبر من الخادم استدعاء أداة حساب واحدة بواسطة `@google/genai`. جهّز مصدرًا تجريبيًا معلّمًا بوضوح إذا تعذرت الخدمة، وسجّل نتيجة الاتصال الفعلية.
 
 بعد 1.1 يمكن تنفيذ 1.2 و1.3 بالتوازي. **القبول** يعرض الحسابان المهارة نفسها. إيقاف الميزة يعيد السلوك القديم. إذا تعذّر اتصال النموذج يبقى فحص الاتصال مفتوحًا حتى المرحلة 4، وتستمر أعمال البيانات.
@@ -106,6 +106,17 @@
 - Known Issues — لا يوجد عائق للبند
 - Remaining Work / Next Action — 1.2 دمج بطاقتي الملاحظة مع مفتاح خادمي.
 - Handoff Notes — ابدأ من التزام [Phase 1.1] على main بعد المزامنة.
+
+### تسليم 1.2
+
+- Current Phase 1 · Current Task 1.2 · Task Status Completed
+- Last Updated 2026-12-22 · Developer Mohammed Lutfi · AI Tool Used Codex
+- Completed Work — بطاقتان مؤقتتان مع تحقق خادمي من ENABLE_SKILL_AGENT.
+- Modified Files — PLAN-AGENT.md، components/skills/observation-card.tsx، lib/agent/enabled.ts، app/parent/page.tsx، app/teacher/students/[id]/page.tsx
+- Tests Performed / Test Results — نجحت lint وbuild وtest:rls وtest:knowledge وtsx scripts/test-agent.ts. تحذير قديم في scripts/demo-video/lib.mjs:151. نجح اختبار البطاقتين معزولتين في Chrome بعرض 360 و1280 والتحقق من المفتاح true وfalse وغيابه. أعادت الصفحة الرئيسية 200.
+- Known Issues — لم تُختبر الحسابات المسجلة لتجنب تحديث تقرير حقيقي. تسجيل دخول Vercel معلق.
+- Remaining Work / Next Action — 1.3 اختبار أداة الفجوة ببيانات سامي.
+- Handoff Notes — ابدأ من التزام [Phase 1.2] على main بعد المزامنة.
 
 ## رسالة موحّدة لبدء جلسة Codex أو Claude Code
 
