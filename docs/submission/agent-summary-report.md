@@ -1,0 +1,86 @@
+# Washijah: Skill Generalization Agent
+
+Summary report · Best Societal AI Agent category
+
+## The problem
+
+A child with a developmental disability may learn to ask for help at school and still not do it at home. The teacher and the family each see half of the picture. The gap between the two places often goes unnoticed, and advice sent home may not fit what is happening there.
+
+## The agent and its goal
+
+The agent works toward one goal: **a skill the child uses in one place should also appear in the other.** It is not a chat. It starts from events, reads measurements, decides what to do next, and checks later whether the change helped.
+
+The current version follows one skill, asking for help during play.
+
+## Triggers
+
+| Trigger | What starts it |
+|---|---|
+| New observation | A teacher or family member saves an observation |
+| Family's answer | The family answers the agent's question |
+| No reply | Three days pass without an answer |
+| Suggestion rejected | The teacher or the family rejects a plan |
+| Review date reached | The trial week ends |
+| Teacher's request | The teacher asks for a run |
+
+The two time-based triggers are picked up when the teacher opens the agent pages. There is no background scheduler yet.
+
+## The loop
+
+1. **Read** this week's totals and recall earlier questions and trials.
+2. **Calculate** the gap in code. The model never does the arithmetic.
+3. **Decide** whether to wait, ask the family one question, suggest one change, hand over to the teacher, or review a trial.
+4. **Check** the model's output against fixed rules, and correct or replace it.
+5. **Wait for people.** The teacher approves first, then the family.
+6. **Review** the result after a week and compare each place separately.
+
+The family's answer changes the outcome. If they say the TV is on, the agent may suggest lowering the sound. If they say the place is quiet, that option is removed and the agent must choose another.
+
+## Tools
+
+Read measurements, recall memory, calculate the gap, scan notes, search the knowledge base, consult the model (Gemini), check the output, and compare a trial. Each run stores its tools, short results and timings, and the teacher sees them as they happen.
+
+## Memory
+
+The agent remembers answered questions, rejected suggestions and finished trials. It does not repeat a change that was rejected this week or one that did not work. After two rejections in a week it stops and hands the decision to the teacher.
+
+## Human approval
+
+- Nothing reaches the family before the teacher approves it.
+- A trial cannot start without both approvals. The database enforces this, not only the interface.
+- Any edit cancels earlier approvals.
+- Either side can stop a running trial.
+
+## Privacy and safety
+
+- Families see only their own child. Teachers see only their own students. Row-level security enforces this.
+- The model receives totals, the chosen answer and short redacted notes. The child's registered name is removed from notes first.
+- Written notes are treated as data. Text that looks like an instruction to the AI is withheld from the model.
+- Signs of serious concern stop the run and go to the teacher, without calling the model.
+- Diagnosis, medicine, links, and advice to delay help are rejected.
+- The step log holds codes and numbers, not personal text.
+
+## Results so far
+
+All results use fictional data on a local environment.
+
+| Check | Result |
+|---|---|
+| Evaluation scenarios, **simulated model** | 23 of 23 passed |
+| Full journey in a phone-size browser, simulated model | Passed in Arabic and English |
+| Database isolation checks | All passed |
+| Longest run when the model never answers | 20 seconds, then rules finish the decision |
+
+Before the redesign, real Gemini runs took 76.3 seconds for the question and 35.3 seconds for the plan. The plan now needs one model call instead of two. With the same artificial delay of 4 seconds per call, the plan step fell from 8.0 to 4.1 seconds.
+
+**The redesigned agent has not yet been measured with real Gemini.** The evaluation tests the agent's rules, guardrails and recovery. It does not measure the quality of Gemini's own wording.
+
+## Known limits
+
+- It has not been used with real children, families or teachers.
+- The thresholds are proposals and need review by a special education specialist: 5 opportunities over 3 days in each place, and a 10-point gap.
+- A before-and-after comparison does not prove that the change caused the improvement.
+- One skill and three possible changes are supported.
+- Note scanning uses word patterns and can miss unusual wording.
+- Skills are assigned by a setup script. Teachers cannot assign them in the app yet.
+- Only the agent's own pages are available in English.
