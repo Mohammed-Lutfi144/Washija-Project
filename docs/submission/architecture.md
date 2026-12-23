@@ -8,7 +8,7 @@ flowchart LR
     T1[New observation]
     T2[Family's answer]
     T3[Suggestion rejected]
-    T4[No reply or review date]
+    T4[Daily scheduled check]
     T5[Teacher's request]
   end
   subgraph Agent["Agent run (server)"]
@@ -24,7 +24,7 @@ flowchart LR
   T1 & T2 & T3 & T4 & T5 --> G --> R --> C --> D
   D -->|Not enough data or small gap| W[Wait]
   D -->|Concern or no safe option| H[Hand to teacher]
-  D -->|Trial ended| O[Compare before and after]
+  D -->|Review due| O[Compare before and after]
   D -->|Context unknown| M
   D -->|Context known| K --> M
   M --> V
@@ -36,6 +36,7 @@ flowchart LR
   V -->|Plan| A[Teacher approves]
   F -->|Plan| A
   A --> P[Family approves] --> S[Trial week] --> T4
+  Q -.->|No reply for 3 days| T4
   Q --> T2
   A -->|Reject| T3
   P -->|Reject| T3
@@ -52,6 +53,7 @@ The model has one job in each run: propose a question or a plan. Code decides wh
 | Time for one call | 15 s |
 | Time for the model in one run | 20 s |
 | Runs per user per minute | 8 |
+| Scheduled check | Once a day, 3 runs at a time, stops before the 300 s function limit |
 
 ## Data
 
@@ -64,6 +66,7 @@ erDiagram
   AGENT_RUNS ||--o| INTERVENTION_PLANS : proposes
   AGENT_RUNS {
     text trigger
+    text due
     text status
     text source
     jsonb question
@@ -77,6 +80,13 @@ erDiagram
     text change
     jsonb baseline
     jsonb outcome
+  }
+  STUDENT_SKILLS {
+    text skill_key
+    text definition
+    int goal_percent
+    text school_place
+    text home_place
   }
   SKILL_OBSERVATIONS {
     text environment

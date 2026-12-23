@@ -38,11 +38,15 @@ export async function SkillPanel({ studentId, observerId, environment, lang }: {
     home ? db.rpc("skill_question", { p_skill: skill.id }) : null,
   ]);
   const text = skillText(skill, lang);
+  const saved = home ? skill.home_place : skill.school_place, hints = home ? "homeHints" : "schoolHints";
+  // الأماكن المقترحة تُترجم، وما كتبته المعلمة يبقى كما هو
+  const known = [dict("ar"), dict("en")].map(d => d.choose[hints].indexOf(saved ?? "")).find(i => i >= 0);
+  const place = known === undefined ? saved : t.choose[hints][known];
   const measured = state && (!state.completed || state.trial || state.current.totals.school.opportunities + state.current.totals.home.opportunities > 0);
   const record = (
     <Card className="space-y-4">
       <div><CardTitle dir="auto">{text.name}</CardTitle><p dir="auto" className="mt-1 text-muted">{text.definition}</p>
-        <p className="mt-2 text-sm font-medium">{t.choose.goalIs(skill.goal_percent)}{(home ? skill.home_place : skill.school_place) && <> · <span dir="auto">{home ? skill.home_place : skill.school_place}</span></>}</p>
+        <p className="mt-2 text-sm font-medium">{t.choose.goalIs(skill.goal_percent)}{place && <> · <span dir="auto">{place}</span></>}</p>
         {!home && <Link href={`/teacher/agent/${studentId}/skill`} className="mt-1 inline-flex min-h-11 items-center text-sm font-medium text-primary hover:underline">{t.choose.link}</Link>}
       </div>
       {last && <LastSummary last={last} lang={lang} />}

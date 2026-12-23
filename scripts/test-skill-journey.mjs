@@ -192,7 +192,7 @@ try {
       await agent.getByText(t.teacher.dueNote(t.teacher.due.review_due)).waitFor();
       assert.equal((await mine("agent_runs")).length, 2); // الزمن تقدّم والوكيل لم يعمل بعد
       await see(agent.getByText(t.teacher.scanHint, { exact: false }), 1500);
-      await shot(teacher, "scheduled-check-due", agent.getByText(t.teacher.scanHint, { exact: false }));
+      await shot(teacher, "scheduled-check-due", agent.getByText(t.teacher.dueNote(t.teacher.due.review_due)));
       await press(agent, t.teacher.scan);
       const outcome = teacher.getByTestId("outcome-card");
       await outcome.getByText(t.gap.of(7, 10)).waitFor();

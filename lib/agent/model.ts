@@ -12,9 +12,11 @@ export type Model = { source: "gemini" | "mock"; call: (request: ModelRequest, s
 export const roughTokens = (text: string) => Math.ceil(text.length / 3);
 
 /** قناة Gemini: مخرج منظم واحد، وأقل تفكير، ولا إعادة داخلية (النواة تدير المهلة والإعادة). */
-export function geminiModel(apiKey: string, model: string): Model {
+/** askModel: نموذج أخف اختياري لصياغة السؤال وحدها (GEMINI_MODEL_ASK). */
+export function geminiModel(apiKey: string, planModel: string, askModel = process.env.GEMINI_MODEL_ASK || planModel): Model {
   const ai = new GoogleGenAI({ apiKey, httpOptions: { retryOptions: { attempts: 1 } } });
   return { source: "gemini", call: async (request, abortSignal) => {
+    const model = request.hint.kind === "ask" ? askModel : planModel;
     const res = await ai.models.generateContent({
       model, contents: request.prompt,
       config: {

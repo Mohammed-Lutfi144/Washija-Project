@@ -10,7 +10,7 @@ A child with a developmental disability may learn to ask for help at school and 
 
 The agent works toward one goal: **a skill the child uses in one place should also appear in the other.** It is not a chat. It starts from events, reads measurements, decides what to do next, and checks later whether the change helped.
 
-The current version follows one skill, asking for help during play.
+The teacher chooses the skill for each student from a short list or writes one, then sets the goal and the places to observe. The agent follows one skill per student at a time.
 
 ## Triggers
 
@@ -21,9 +21,10 @@ The current version follows one skill, asking for help during play.
 | No reply | Three days pass without an answer |
 | Suggestion rejected | The teacher or the family rejects a plan |
 | Review date reached | The trial week ends |
+| Trial time ended | A week passes after the review date without enough observations |
 | Teacher's request | The teacher asks for a run |
 
-The two time-based triggers are picked up when the teacher opens the agent pages. There is no background scheduler yet.
+Saving an observation or answering a question starts the agent at once. A scheduled check runs once a day and finds the time-based cases, so the agent works even when nobody opens the app. These runs appear in the log as "Scheduled check", with the reason. The check has been tested locally by calling its protected address. It has not run on a hosted schedule yet.
 
 ## The loop
 
@@ -42,7 +43,7 @@ Read measurements, recall memory, calculate the gap, scan notes, search the know
 
 ## Memory
 
-The agent remembers answered questions, rejected suggestions and finished trials. It does not repeat a change that was rejected this week or one that did not work. After two rejections in a week it stops and hands the decision to the teacher.
+The agent remembers answered questions, rejected suggestions and finished trials. It does not repeat a change that was rejected this week or one that did not work. After two rejections in a week it stops and hands the decision to the teacher. It also stops when the goal is reached in both places.
 
 ## Human approval
 
@@ -66,7 +67,7 @@ All results use fictional data on a local environment.
 
 | Check | Result |
 |---|---|
-| Evaluation scenarios, **simulated model** | 23 of 23 passed |
+| Evaluation scenarios, **simulated model** | 25 of 25 passed |
 | Full journey in a phone-size browser, simulated model | Passed in Arabic and English |
 | Database isolation checks | All passed |
 | Longest run when the model never answers | 20 seconds, then rules finish the decision |
@@ -80,7 +81,7 @@ Before the redesign, real Gemini runs took 76.3 seconds for the question and 35.
 - It has not been used with real children, families or teachers.
 - The thresholds are proposals and need review by a special education specialist: 5 opportunities over 3 days in each place, and a 10-point gap.
 - A before-and-after comparison does not prove that the change caused the improvement.
-- One skill and three possible changes are supported.
+- Three possible changes are supported, whatever the skill.
+- Skills written by the teacher are shown in the language they were written in.
 - Note scanning uses word patterns and can miss unusual wording.
-- Skills are assigned by a setup script. Teachers cannot assign them in the app yet.
 - Only the agent's own pages are available in English.

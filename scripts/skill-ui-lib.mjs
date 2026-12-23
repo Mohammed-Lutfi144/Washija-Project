@@ -1,12 +1,13 @@
-// أدوات مشتركة لاختبار المتصفح على نسخة محلية فقط (Supabase محلي + Next على 127.0.0.1).
+// أدوات مشتركة لاختبار المتصفح على نسخة محلية، أو Preview مع staging عبر with-staging.mjs.
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { createClient } from "@supabase/supabase-js";
+import { assertSafeTarget } from "./safe-target.mjs";
 
 const { chromium } = createRequire(new URL("./demo-video/package.json", import.meta.url))("playwright-core");
 export const BASE = process.env.SKILL_BASE_URL ?? "http://127.0.0.1:3100";
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-for (const u of [BASE, url]) assert(["127.0.0.1", "localhost"].includes(new URL(u).hostname), "Local only");
+for (const u of [BASE, url]) assertSafeTarget(u);
 export const db = createClient(url, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
 export const userClient = async email => {
   const c = createClient(url, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
