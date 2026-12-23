@@ -235,12 +235,12 @@ async function main() {
   section = "agent plans";
   const evidence = "{}";
   const newRun = async (key: string, answer: string | null = null) => (await one<{ id: string }>(
-    `insert into agent_runs(student_skill_id, created_by, input_key, source, status, evidence, question, answer, answered_by, answered_at)
-     values ($1,$2,$3,'mock',$4,$5,'كيف يكون المكان أثناء اللعب؟',$6::text,case when $6::text is null then null else $7::uuid end,case when $6::text is null then null else now() end) returning id`,
+    `insert into agent_runs(student_skill_id, created_by, trigger, input_key, source, status, evidence, question, answer, answered_by, answered_at, finished_at)
+     values ($1,$2,'observation',$3,'mock',$4,$5,'{"ar":"كيف المكان؟","en":"How is it?"}',$6::text,case when $6::text is null then null else $7::uuid end,case when $6::text is null then null else now() end,now()) returning id`,
     [skill, ids.teacherA, key, answer ? "answered" : "question", evidence, answer, ids.parent1])).id;
   const newPlan = async (run: string) => (await one<{ id: string }>(
     `insert into intervention_plans(student_skill_id, run_id, environment, change, hypothesis, action, baseline)
-     values ($1,$2,'home','help_card','قد يساعد وضع البطاقة قريبًا','ضعوا بطاقة المساعدة قرب اللعبة','{}') returning id`, [skill, run])).id;
+     values ($1,$2,'home','help_card','{"ar":"قد يساعد وضع البطاقة قريبًا","en":"A card nearby may help"}','{"ar":"ضعوا بطاقة المساعدة قرب اللعبة","en":"Keep the help card near the toy"}','{}') returning id`, [skill, run])).id;
   const decide = (uid: string | null, plan: string, decision: string, version = 1) =>
     as<{ s: string }>(uid, "select decide_plan($1,$2,$3) s", [plan, version, decision]);
   const state = async (plan: string) => (await one<{ status: string }>("select status from intervention_plans where id=$1", [plan])).status;
@@ -248,6 +248,11 @@ async function main() {
   await assert.rejects(newRun("k1"), { code: "23505" });
   await assert.rejects(newRun("k2"), { code: "23505" });
   check("no duplicate run or second open question", true);
+  const running = (key: string) => db.query("insert into agent_runs(student_skill_id, created_by, trigger, input_key) values ($1,$2,'observation',$3)", [skill, ids.teacherA, key]);
+  await running("r1");
+  await assert.rejects(running("r2"), { code: "23505" });
+  await db.query("delete from agent_runs where input_key='r1'");
+  check("one running agent per skill", true);
   const ask = (uid: string | null) => as(uid, "select * from skill_question($1)", [skill]);
   check("parent sees the question", count(await ask(ids.parent1)) === 1);
   check("teacher sees the run", count(await as(ids.teacherA, "select id from agent_runs")) === 1);
@@ -260,6 +265,11 @@ async function main() {
   check("teacher cannot answer for the family", (await as(ids.teacherA, "select answer_skill_question($1,'quiet')", [run])).code === "42501");
   check("invalid answer rejected", (await as(ids.parent1, "select answer_skill_question($1,'x')", [run])).code === "23514");
   check("family answers", !(await as(ids.parent1, "select answer_skill_question($1,'quiet')", [run])).error);
+  for (const uid of [ids.teacherA, ids.parent1]) {
+    check("users cannot write runs", (await as(uid, "update agent_runs set status='closed'")).code === "42501");
+    check("users cannot create runs", (await as(uid, "insert into agent_runs(student_skill_id, created_by, trigger, input_key) values ($1,$2,'observation','x')", [skill, uid])).code === "42501");
+    check("users cannot create plans", (await as(uid, "insert into intervention_plans(student_skill_id, run_id) values ($1,$2)", [skill, run])).code === "42501");
+  }
   check("same answer replays", !(await as(ids.parent1, "select answer_skill_question($1,'quiet')", [run])).error);
   check("answer cannot change", (await as(ids.parent1, "select answer_skill_question($1,'tv_on')", [run])).code === "P0001");
 

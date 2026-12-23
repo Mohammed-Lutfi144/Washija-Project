@@ -1,87 +1,97 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
-import { FamilyPlanControls, QuestionForm, RunAgentButton, TeacherPlanControls, TrialControls } from "@/components/skills/agent-controls";
+import { ContinueAgent, DemoAdvance, FamilyPlanControls, QuestionForm, RunAgentButton, TeacherPlanControls } from "@/components/skills/agent-controls";
 import { gapText, OutcomeCard } from "@/components/skills/gap-card";
+import { AgentPulse, RunTimeline, type SlimRun } from "@/components/skills/run-timeline";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardTitle } from "@/components/ui/card";
-import { ANSWERS, CHANGES, ENV_LABEL, MIN_GAP, type Answer } from "@/lib/agent/rules";
-import { skillDemoMode, trialPeriod, type PlanRow, type SkillState } from "@/lib/agent/service";
-import type { InterventionStatus } from "@/lib/contracts/agent";
-import { formatArabicDate, todayISO } from "@/lib/dates";
+import { versionOf, type FamilyQuestion } from "@/lib/agent/pulse";
+import { skillDemoMode, type PlanRow, type RunRow, type SkillState } from "@/lib/agent/service";
+import type { HandReason } from "@/lib/agent/core";
+import type { Answer } from "@/lib/agent/rules";
+import { dict, formatDay, type Dict, type Lang } from "@/lib/i18n";
 
-const STATUS: Record<InterventionStatus, string> = {
-  draft: "مسودة بانتظار اعتمادك", teacher_approved: "بانتظار موافقة الأسرة", family_accepted: "وافقت الأسرة",
-  active: "تجربة نشطة", rejected: "مرفوضة", revision_requested: "الأسرة تطلب تعديلًا", completed: "مكتملة",
-};
-const TOOLS: Record<string, string> = {
-  check_data: "فحص كفاية البيانات", calculate_generalization_gap: "حساب الفارق", search_knowledge: "البحث في المعرفة",
-  ask_family: "سؤال الأسرة", draft_plan: "إعداد المسودة", rejected_output: "مخرج رفضه الخادم",
-};
+export const slimRun = ({ id, trigger, status, source, steps, metrics, created_at }: RunRow): SlimRun => ({ id, trigger, status, source, steps, metrics, created_at });
 
-function SourceBadge({ source }: { source: string }) {
-  return source === "mock" ? <Badge tone="warning">محاكاة · دون نموذج</Badge> : <Badge tone="lavender">Gemini</Badge>;
-}
-
-function PlanBody({ plan }: { plan: PlanRow }) {
+export function PlanBody({ plan, lang }: { plan: PlanRow; lang: Lang }) {
+  const t = dict(lang);
   return (
     <dl className="space-y-3">
-      <div><dt className="text-sm text-muted">التغيير الوحيد · في {ENV_LABEL[plan.environment]}</dt><dd className="font-semibold" data-testid="plan-change">{CHANGES[plan.change]}</dd></div>
-      <div><dt className="text-sm text-muted">الخطوة</dt><dd>{plan.action}</dd></div>
-      <div><dt className="text-sm text-muted">فرضية نختبرها</dt><dd>{plan.hypothesis}</dd></div>
-      <div><dt className="text-sm text-muted">المراجعة</dt><dd>{plan.review_date ? formatArabicDate(plan.review_date) : `بعد ${plan.review_days} أيام من بدء التجربة`}</dd></div>
+      <div><dt className="text-sm text-muted">{t.plan.change} · {t.env[plan.environment]}</dt><dd className="font-semibold" data-testid="plan-change">{t.changes[plan.change]}</dd></div>
+      <div><dt className="text-sm text-muted">{t.plan.step}</dt><dd dir="auto">{plan.action[lang]}</dd></div>
+      <div><dt className="text-sm text-muted">{t.plan.hypothesis}</dt><dd dir="auto">{plan.hypothesis[lang]}</dd></div>
+      <div><dt className="text-sm text-muted">{t.plan.review}</dt><dd>{plan.review_date ? formatDay(plan.review_date, lang) : t.plan.reviewAfter(plan.review_days)}</dd></div>
     </dl>
   );
 }
 
-/** لوحة المعلم: خطوة الوكيل، الدليل، المسودة، والاعتماد. */
-export function TeacherAgent({ skillId, state }: { skillId: string; state: SkillState }) {
-  const { plan, completed, latestRun: run, current } = state;
-  const demo = skillDemoMode();
-  const ready = current.enough && Math.abs(current.gap.points ?? 0) >= MIN_GAP;
-  const waiting = !plan && run?.status === "question";
-  const answered = !plan && run?.status === "answered";
+/** ما بنى عليه الوكيل اقتراحه: القياس، وسؤال الأسرة وإجابتها. */
+export function Evidence({ run, t, lang }: { run: RunRow; t: Dict; lang: Lang }) {
+  const e = run.evidence;
+  return (
+    <div className="space-y-1 rounded-xl bg-bg p-3 text-sm">
+      {e && <p><span className="text-muted">{t.plan.evidence}: </span>{t.env.school} {t.gap.of(e.totals.school.independent, e.totals.school.opportunities)} · {t.env.home} {t.gap.of(e.totals.home.independent, e.totals.home.opportunities)}. {gapText(e, t)}</p>}
+      {run.question && <p><span className="text-muted">{t.plan.question}: </span>{run.question[lang]}</p>}
+      {run.question && run.status !== "question" && <p><span className="text-muted">{t.plan.answer}: </span>{run.answer ? t.answers[run.answer] : t.plan.noReply}</p>}
+      {run.answer_note && <p><span className="text-muted">{t.plan.familyNote}: </span><span dir="auto">{run.answer_note}</span></p>}
+    </div>
+  );
+}
+
+export function PlanReview({ plan, run, skillId, lang }: { plan: PlanRow; run: RunRow | undefined; skillId: string; lang: Lang }) {
+  const t = dict(lang);
+  return (
+    <div className="space-y-4">
+      {run && <Evidence run={run} t={t} lang={lang} />}
+      <PlanBody plan={plan} lang={lang} />
+      {plan.knowledge.length > 0 && <p className="text-sm text-muted">{t.plan.references}: <span dir="auto">{plan.knowledge.map(k => k.title).join(" · ")}</span></p>}
+      {plan.status === "revision_requested" && <p className="rounded-xl bg-warning-soft p-3 text-warning-ink">{t.plan.requested(plan.decision_note)}</p>}
+      {plan.status === "teacher_approved" && <p className="text-muted">{t.plan.waitingFamily}</p>}
+      <TeacherPlanControls key={`${plan.id}:${plan.version}:${plan.status}`} skillId={skillId} plan={{ id: plan.id, version: plan.version }} status={plan.status} hypothesis={plan.hypothesis[lang]} action={plan.action[lang]} lang={lang} />
+    </div>
+  );
+}
+
+/** لوحة المعلمة: القرار الحالي، والموافقة، وخطوات الوكيل مباشرة. */
+export function TeacherAgent({ skillId, state, lang }: { skillId: string; state: SkillState; lang: Lang }) {
+  const { plan, completed, runs, due } = state;
+  const t = dict(lang);
+  const latest = runs[0] ?? null;
+  const question = plan ? undefined : runs.find(r => r.status === "question");
+  const handed = !plan && latest?.status === "handed" ? latest : null;
+  const running = latest?.status === "running";
   return (
     <>
-      {completed?.outcome && !plan && <OutcomeCard outcome={completed.outcome} period={trialPeriod(completed)} />}
+      {due && <ContinueAgent skillId={skillId} due={due.trigger + due.key} />}
+      {completed?.outcome && !plan && <OutcomeCard outcome={completed.outcome} lang={lang} />}
       <Card className="space-y-4" data-testid="teacher-agent">
         <div className="flex flex-wrap items-center gap-2">
-          <CardTitle className="me-auto">وكيل تعميم المهارة</CardTitle>
-          {plan && <Badge tone={plan.status === "active" ? "success" : "primary"}>{STATUS[plan.status]}</Badge>}
-          {run && (plan || waiting || answered) && <SourceBadge source={run.source} />}
+          <CardTitle className="me-auto">{t.teacher.agent}</CardTitle>
+          {plan && <Badge tone={plan.status === "active" ? "success" : "primary"}>{t.status[plan.status]}</Badge>}
         </div>
-
-        {run && (plan || waiting || answered) && (
-          <div className="rounded-xl bg-bg p-3 text-sm">
-            <p><span className="text-muted">الدليل: </span>المدرسة {run.evidence.totals.school.independent} من {run.evidence.totals.school.opportunities}، والبيت {run.evidence.totals.home.independent} من {run.evidence.totals.home.opportunities}. {gapText(run.evidence)}.</p>
-            <p className="mt-1"><span className="text-muted">سؤال الأسرة: </span>{run.question}</p>
-            <p className="mt-1"><span className="text-muted">الإجابة: </span>{run.answer ? ANSWERS[run.answer] : "بانتظار الأسرة"}</p>
-          </div>
-        )}
-
         {plan ? (
           <>
-            <PlanBody plan={plan} />
-            {plan.knowledge.length > 0 && (
-              <p className="text-sm text-muted">مراجع: {plan.knowledge.map(k => k.title).join("، ")}</p>
-            )}
-            {plan.status === "revision_requested" && <p className="rounded-xl bg-warning-soft p-3 text-warning-ink">طلب الأسرة: {plan.decision_note ?? "دون تفاصيل"}. عدّل الخطة ثم اعتمدها من جديد.</p>}
-            {plan.status === "active"
-              ? <TrialControls skillId={skillId} demo={demo} canFinish={todayISO() >= plan.review_date! || (demo && current.totals.simulated)} />
-              : <TeacherPlanControls key={plan.version} plan={{ id: plan.id, version: plan.version }} status={plan.status} hypothesis={plan.hypothesis} action={plan.action} />}
+            <PlanReview plan={plan} run={runs.find(r => r.id === plan.run_id)} skillId={skillId} lang={lang} />
+            {plan.status === "active" && skillDemoMode() && <DemoAdvance skillId={skillId} lang={lang} />}
           </>
-        ) : waiting ? (
-          <p className="text-muted">وصل السؤال إلى الأسرة. تظهر الخطوة التالية بعد إجابتها.</p>
-        ) : answered || ready ? (
-          <RunAgentButton skillId={skillId} demo={demo} label={answered ? "أعدّ مسودة التجربة" : "حلّل الفارق"} />
-        ) : (
-          <p className="text-muted">{current.enough ? "الأداء متقارب بين المكانين، ولا حاجة إلى تجربة الآن." : "يبدأ التحليل بعد توفر ملاحظات كافية من المكانين."}</p>
+        ) : handed ? (
+          <>
+            <div className="rounded-xl bg-warning-soft p-3 text-warning-ink"><p className="font-semibold">{t.teacher.attention}</p><p>{t.teacher.handed[handed.reason as HandReason]}</p></div>
+            <Evidence run={handed} t={t} lang={lang} />
+            <RunAgentButton skillId={skillId} lang={lang} reviewed={handed.reason === "concern"} />
+          </>
+        ) : question ? (
+          <><Evidence run={question} t={t} lang={lang} /><p className="text-muted">{t.teacher.waiting}</p></>
+        ) : !running && (
+          <><p className="text-muted">{t.teacher.idle}</p><RunAgentButton skillId={skillId} lang={lang} /></>
         )}
-
-        {run && run.tools.length > 0 && (plan || waiting || answered) && (
-          <details className="text-sm">
-            <summary className="cursor-pointer text-muted">خطوات الوكيل ({run.tools.length})</summary>
-            <ol className="mt-2 list-inside list-decimal space-y-1">
-              {run.tools.map((t, i) => <li key={i}>{TOOLS[t.name] ?? t.name}: {t.result}</li>)}
-            </ol>
+      </Card>
+      <Card id="agent-run" className="scroll-mt-20 space-y-4" data-testid="agent-run">
+        <CardTitle>{t.run.title}</CardTitle>
+        {!latest && <p className="text-muted">{t.run.empty}</p>}
+        <AgentPulse skillId={skillId} v={versionOf(latest, state.latestPlan)} run={latest && slimRun(latest)} lang={lang} />
+        {runs.length > 1 && (
+          <details className="border-t border-border pt-3">
+            <summary className="min-h-11 cursor-pointer content-center text-sm text-muted">{t.run.history} ({runs.length - 1})</summary>
+            <ul className="mt-3 space-y-6">{runs.slice(1).map(r => <li key={r.id} className="rounded-xl border border-border p-4"><RunTimeline run={slimRun(r)} lang={lang} /></li>)}</ul>
           </details>
         )}
       </Card>
@@ -89,38 +99,34 @@ export function TeacherAgent({ skillId, state }: { skillId: string; state: Skill
   );
 }
 
-type FamilyQuestion = { id: string; question: string; answer: Answer | null; source: string };
-
-/** لوحة الأسرة: سؤال واحد، ثم الخطة بعد اعتماد المعلم فقط. */
-export async function FamilyAgent({ db, skillId, state }: { db: SupabaseClient; skillId: string; state: SkillState }) {
+/** لوحة الأسرة: سؤال واحد، ثم الخطة بعد موافقة المعلمة فقط. */
+export function FamilyAgent({ skillId, state, question: q, lang }: { skillId: string; state: SkillState; question: FamilyQuestion | null; lang: Lang }) {
   const { plan, completed } = state;
-  const { data } = plan ? { data: null } : await db.rpc("skill_question", { p_skill: skillId });
-  const q = (data as FamilyQuestion[] | null)?.[0];
-  if (plan) {
-    const text: Partial<Record<InterventionStatus, string>> = {
-      teacher_approved: "بانتظار موافقتكم", family_accepted: "وافقتم · بانتظار بدء المعلم", active: "تجربة نشطة", revision_requested: "أرسلنا طلب التعديل للمعلم",
-    };
-    return (
-      <Card className="space-y-4" data-testid="family-agent">
-        <div className="flex flex-wrap items-center gap-2">
-          <CardTitle className="me-auto">تجربة صغيرة لهذا الأسبوع</CardTitle>
-          <Badge tone={plan.status === "active" ? "success" : "primary"}>{text[plan.status]}</Badge>
-        </div>
-        <PlanBody plan={plan} />
-        {plan.status === "teacher_approved" && <FamilyPlanControls plan={{ id: plan.id, version: plan.version }} />}
-      </Card>
-    );
-  }
+  // سؤال أُجيب قبل نهاية آخر تجربة لا يحجب نتيجتها
+  const asked = q && (!completed?.completed_at || q.created_at > completed.completed_at);
+  const t = dict(lang);
   return (
     <>
-      {q && (
-        <Card tone="lavender" className="space-y-4" data-testid="family-agent">
-          <div className="flex flex-wrap items-center gap-2"><CardTitle className="me-auto">سؤال واحد لكم</CardTitle>{q.source === "mock" && <SourceBadge source="mock" />}</div>
-          <p>{q.question}</p>
-          {q.answer ? <p role="status" className="text-muted">إجابتكم: {ANSWERS[q.answer]}. شكرًا لكم، يعدّ المعلم الخطوة التالية.</p> : <QuestionForm runId={q.id} />}
+      <AgentPulse skillId={skillId} v={versionOf(null, state.latestPlan, q)} run={null} lang={lang} />
+      {plan ? (
+        <Card className="space-y-4" data-testid="family-agent">
+          <div className="flex flex-wrap items-center gap-2">
+            <CardTitle className="me-auto">{t.family.plan}</CardTitle>
+            <Badge tone={plan.status === "active" ? "success" : "primary"}>{t.family.statuses[plan.status]}</Badge>
+          </div>
+          <PlanBody plan={plan} lang={lang} />
+          {(plan.status === "teacher_approved" || plan.status === "active") &&
+            <FamilyPlanControls key={`${plan.id}:${plan.version}:${plan.status}`} skillId={skillId} plan={{ id: plan.id, version: plan.version }} lang={lang} active={plan.status === "active"} />}
         </Card>
-      )}
-      {completed?.outcome && !q && <OutcomeCard outcome={completed.outcome} period={trialPeriod(completed)} />}
+      ) : asked ? (
+        <Card tone="lavender" className="space-y-4" data-testid="family-agent">
+          <CardTitle>{t.family.question}</CardTitle>
+          <p className="text-lg">{q.question[lang]}</p>
+          {q.answer
+            ? <p role="status">{t.family.yourAnswer}: <b>{t.answers[q.answer as Answer]}</b>. {t.family.thanks}</p>
+            : <QuestionForm key={q.id} skillId={skillId} runId={q.id} lang={lang} />}
+        </Card>
+      ) : completed?.outcome && <OutcomeCard outcome={completed.outcome} lang={lang} />}
     </>
   );
 }

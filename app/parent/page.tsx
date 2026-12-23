@@ -1,4 +1,4 @@
-import { ObservationPanel } from "@/components/skills/observation-panel";
+import { FamilySkillLink } from "@/components/skills/skill-link";
 import { skillAgentEnabled } from "@/lib/agent/enabled";
 import { Suspense } from "react";
 import { CalendarHeart } from "lucide-react";
@@ -63,7 +63,7 @@ export default async function ParentHome() {
 
       {skillAgentEnabled() && (
         <Suspense fallback={null}>
-          <ObservationPanel studentId={child.id} environment="home" />
+          <FamilySkillLink studentId={child.id} />
         </Suspense>
       )}
 

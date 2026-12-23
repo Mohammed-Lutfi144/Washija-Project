@@ -6,6 +6,7 @@ import { z } from "zod";
 import { clearLoginFailures, isLoginBlocked, recordLoginFailure } from "@/lib/accounts/rate-limit";
 import { passwordProblem } from "@/lib/accounts/password";
 import { usernameSchema, usernameToEmail } from "@/lib/accounts/username";
+import { skillAgentEnabled } from "@/lib/agent/enabled";
 import { homeFor, PROFILE_COLUMNS, profileFromRow, type ProfileRow, type Role } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -89,6 +90,8 @@ export async function demoSignIn(formData: FormData): Promise<void> {
   const { error } = await supabase.auth.signInWithPassword({ email: DEMO_ACCOUNTS[role](), password });
   if (error) redirect("/login?error=demo");
 
+  // صفحة عرض الوكيل ترسل next=agent. وجهتان ثابتتان فقط
+  if (formData.get("next") === "agent" && skillAgentEnabled()) redirect(role === "teacher" ? "/teacher/agent" : "/parent/skill");
   redirect(homeFor(role));
 }
 

@@ -3,136 +3,141 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { skillAgentEnabled } from "@/lib/agent/enabled";
-import { ANSWERS } from "@/lib/agent/rules";
-import { advanceAgent, loadPlans, readMeasure, skillDemoMode, trialPeriod, type PlanRow } from "@/lib/agent/service";
-import { requireRole } from "@/lib/auth";
+import { allow } from "@/lib/agent/limits";
+import { ANSWER_KEYS } from "@/lib/agent/rules";
+import { dueTrigger, loadPlans, loadRuns, skillDemoMode } from "@/lib/agent/service";
+import { triggerAgent } from "@/lib/agent/trigger";
+import { requireRole, type Profile, type Role } from "@/lib/auth";
 import { addDaysISO, todayISO } from "@/lib/dates";
-import { evaluate } from "@/lib/skills/outcome";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
-export type AgentActionResult = { ok: boolean; message?: string; offline?: boolean };
+export type AgentActionResult = { ok: true } | { ok: false; code: "off" | "failed" | "stale" | "limited" | "invalid" };
+const no = (code: Extract<AgentActionResult, { ok: false }>["code"]): AgentActionResult => ({ ok: false, code });
 
-const off: AgentActionResult = { ok: false, message: "هذه الميزة غير متاحة حاليًا." };
-const failed: AgentActionResult = { ok: false, message: "تعذّر الحفظ الآن. حاول مرة أخرى." };
-const stale: AgentActionResult = { ok: false, message: "تغيّرت الحالة منذ فتح الصفحة. راجع النسخة الحالية." };
-
-function refresh() {
-  revalidatePath("/teacher/students/[id]", "page");
-  revalidatePath("/parent");
+/** ترجع الرمز عند المنع، أو صاحب الجلسة. */
+async function gate(role: Role | Role[]): Promise<Profile | AgentActionResult> {
+  if (!skillAgentEnabled()) return no("off");
+  const profile = await requireRole(role);
+  return allow(profile.id, "action") ? profile : no("limited");
 }
-const rpcResult = (error: { code?: string } | null): AgentActionResult =>
-  !error ? { ok: true } : error.code === "P0001" || error.code === "42501" ? stale : failed;
+const blocked = (p: Profile | AgentActionResult): p is AgentActionResult => "ok" in p;
+function refresh() {
+  revalidatePath("/teacher/agent", "layout");
+  revalidatePath("/parent/skill");
+}
+const rpcError = (error: { code?: string }) => no(error.code === "P0001" || error.code === "42501" ? "stale" : "failed");
 
-/** المعلم يطلب خطوة الوكيل التالية: سؤال للأسرة أو مسودة. simulate يعمل في وضع العرض فقط. */
-export async function runSkillAgent(skillId: string, simulate = false): Promise<AgentActionResult> {
-  if (!skillAgentEnabled()) return off;
-  const profile = await requireRole("teacher");
-  if (!z.uuid().safeParse(skillId).success) return failed;
-  if (simulate === true && !skillDemoMode()) return off;
+/** زر المعلمة. المفتاح هو آخر تشغيل، فالنقر المزدوج لا يشغّل الوكيل مرتين. */
+export async function runSkillAgent(skillId: string): Promise<AgentActionResult> {
+  const profile = await gate("teacher");
+  if (blocked(profile)) return profile;
+  if (!z.uuid().safeParse(skillId).success) return no("invalid");
+  const db = await createClient();
+  const [latest] = await loadRuns(db, skillId, 1).catch(() => []);
+  const started = await triggerAgent(db, profile, skillId, "teacher_request", latest ? `${latest.id}:${latest.status}` : "first");
+  refresh();
+  return started.runId ? { ok: true } : no(started.limited ? "limited" : "failed");
+}
+
+/** يكمل خطوة مستحقة عند فتح صفحة المعلمة (إجابة لم تُعالج، أسرة لم ترد، موعد مراجعة). الخادم يعيد حساب الاستحقاق. */
+export async function continueSkillAgent(skillId: string): Promise<AgentActionResult> {
+  const profile = await gate("teacher");
+  if (blocked(profile)) return profile;
+  if (!z.uuid().safeParse(skillId).success) return no("invalid");
   try {
-    const result = await advanceAgent(await createClient(), createAdminClient(), profile.id, skillId, simulate === true);
+    const db = await createClient();
+    const [plans, runs] = await Promise.all([loadPlans(db, skillId), loadRuns(db, skillId)]);
+    const due = dueTrigger(plans, runs);
+    if (due) await triggerAgent(db, profile, skillId, due.trigger, due.key);
     refresh();
-    return result;
+    return { ok: true };
   } catch {
-    return failed;
+    return no("failed");
   }
 }
 
-export async function answerSkillQuestion(runId: string, answer: string): Promise<AgentActionResult> {
-  if (!skillAgentEnabled()) return off;
-  await requireRole("parent");
-  if (!z.uuid().safeParse(runId).success || !Object.hasOwn(ANSWERS, answer)) return failed;
-  const { error } = await (await createClient()).rpc("answer_skill_question", { p_run: runId, p_answer: answer });
+export async function answerSkillQuestion(input: { skillId: string; runId: string; answer: string; note?: string }): Promise<AgentActionResult> {
+  const profile = await gate("parent");
+  if (blocked(profile)) return profile;
+  const parsed = z.object({ skillId: z.uuid(), runId: z.uuid(), answer: z.enum(ANSWER_KEYS), note: z.string().trim().max(200).optional() }).safeParse(input);
+  if (!parsed.success) return no("invalid");
+  const { skillId, runId, answer, note } = parsed.data;
+  const db = await createClient();
+  const { error } = await db.rpc("answer_skill_question", { p_run: runId, p_answer: answer, p_note: note ?? null });
+  if (!error) await triggerAgent(db, profile, skillId, "family_answer", runId);
   refresh();
-  return rpcResult(error);
+  return error ? rpcError(error) : { ok: true };
 }
 
 const Decision = z.object({
-  planId: z.uuid(), version: z.int().positive(),
+  skillId: z.uuid(), planId: z.uuid(), version: z.int().positive(),
   decision: z.enum(["approve", "reject", "start", "accept", "revise"]), note: z.string().trim().max(300).optional(),
 });
-
-/** تتحقق القاعدة من الدور والعلاقة والحالة والإصدار داخل decide_plan. */
+/** تتحقق القاعدة من الدور والعلاقة والحالة والإصدار داخل decide_plan. الرفض يعيد الوكيل للبحث عن بديل. */
 export async function decideSkillPlan(input: z.input<typeof Decision>): Promise<AgentActionResult> {
-  if (!skillAgentEnabled()) return off;
-  await requireRole(["teacher", "parent"]);
+  const profile = await gate(["teacher", "parent"]);
+  if (blocked(profile)) return profile;
   const parsed = Decision.safeParse(input);
-  if (!parsed.success) return failed;
-  const { planId, version, decision, note } = parsed.data;
-  const { error } = await (await createClient()).rpc("decide_plan", { p_plan: planId, p_version: version, p_decision: decision, p_note: note ?? null });
+  if (!parsed.success) return no("invalid");
+  const { skillId, planId, version, decision, note } = parsed.data;
+  const db = await createClient();
+  const { error } = await db.rpc("decide_plan", { p_plan: planId, p_version: version, p_decision: decision, p_note: note ?? null });
+  if (!error && decision === "reject") await triggerAgent(db, profile, skillId, "plan_rejected", planId);
   refresh();
-  return rpcResult(error);
+  return error ? rpcError(error) : { ok: true };
 }
 
 const Revision = z.object({
-  planId: z.uuid(), version: z.int().positive(),
+  planId: z.uuid(), version: z.int().positive(), note: z.string().trim().max(300).optional(),
   hypothesis: z.string().trim().min(10).max(400), action: z.string().trim().min(10).max(400),
 });
-
 export async function reviseSkillPlan(input: z.input<typeof Revision>): Promise<AgentActionResult> {
-  if (!skillAgentEnabled()) return off;
-  await requireRole("teacher");
+  const profile = await gate("teacher");
+  if (blocked(profile)) return profile;
   const parsed = Revision.safeParse(input);
-  if (!parsed.success) return { ok: false, message: "اكتب الفرضية والخطوة (10 إلى 400 حرف لكل منهما)." };
-  const { planId, version, hypothesis, action } = parsed.data;
-  const { error } = await (await createClient()).rpc("revise_plan", { p_plan: planId, p_version: version, p_hypothesis: hypothesis, p_action: action });
+  if (!parsed.success) return no("invalid");
+  const { planId, version, hypothesis, action, note } = parsed.data;
+  const { error } = await (await createClient()).rpc("revise_plan", { p_plan: planId, p_version: version, p_hypothesis: hypothesis, p_action: action, p_note: note ?? null });
   refresh();
-  return rpcResult(error);
+  return error ? rpcError(error) : { ok: true };
 }
 
-/** الخطة النشطة كما يراها المعلم عبر RLS. */
-async function activePlan(skillId: string): Promise<PlanRow | null> {
-  if (!z.uuid().safeParse(skillId).success) return null;
-  const { open } = await loadPlans(await createClient(), skillId);
-  return open?.status === "active" ? open : null;
-}
-
-/** أسبوع متابعة اصطناعي لوضع العرض فقط. الصفوف موسومة simulated وتعيد كتابة نفسها. */
-export async function simulateFollowUp(skillId: string, scenario: "improved" | "dropped"): Promise<AgentActionResult> {
-  if (!skillAgentEnabled() || !skillDemoMode()) return off;
-  await requireRole("teacher");
-  if (scenario !== "improved" && scenario !== "dropped") return failed;
+/**
+ * وضع العرض فقط: يعيد تواريخ هذه المهارة سبعة أيام إلى الوراء ويضيف أسبوع متابعة موسومًا simulated،
+ * فيحين موعد المراجعة اليوم ويعمل الوكيل كما في الواقع.
+ */
+export async function advanceDemoWeek(skillId: string, scenario: "improved" | "dropped"): Promise<AgentActionResult> {
+  if (!skillDemoMode()) return no("off");
+  const profile = await gate("teacher");
+  if (blocked(profile)) return profile;
+  if (!z.uuid().safeParse(skillId).success || !["improved", "dropped"].includes(scenario)) return no("invalid");
   try {
-    const plan = await activePlan(skillId);
-    if (!plan) return stale;
+    const db = await createClient();
+    const plan = (await loadPlans(db, skillId)).find(p => p.status === "active"); // RLS: خطة طالبها فقط
+    if (!plan || plan.review_date! <= todayISO()) return no("stale");
+    const admin = createAdminClient();
+    const old = await admin.from("skill_observations").select("id, observed_on").eq("student_skill_id", skillId);
+    if (old.error) return no("failed");
+    const started_on = addDaysISO(plan.started_on!, -plan.review_days);
     // المستقل من فرصتين يوميًا: 9/10 و7/10، أو 5/10 و3/10
     const independent = scenario === "improved" ? { school: [2, 1, 2, 2, 2], home: [1, 1, 1, 2, 2] } : { school: [1, 1, 1, 1, 1], home: [1, 0, 1, 0, 1] };
     const rows = (["school", "home"] as const).flatMap(environment => independent[environment].map((n, i) => ({
       student_skill_id: skillId, observer_id: environment === "school" ? plan.teacher_approved_by : plan.family_accepted_by,
       request_id: crypto.randomUUID(), environment, status: "observed", opportunities: 2, independent: n, prompted: 0,
-      prompt_type: null, context: "محاكاة أسبوع المتابعة", observed_on: addDaysISO(plan.started_on!, i + 1), simulated: true,
+      prompt_type: null, context: "محاكاة أسبوع المتابعة", observed_on: addDaysISO(started_on, i + 1), simulated: true,
     })));
-    const admin = createAdminClient();
-    const { from, to } = trialPeriod(plan);
-    const cleared = await admin.from("skill_observations").delete()
-      .eq("student_skill_id", skillId).eq("simulated", true).gte("observed_on", from).lte("observed_on", to);
-    if (cleared.error) return failed;
-    const { error } = await admin.from("skill_observations").insert(rows);
+    // الخطة أولًا وبشرط تاريخها: نقرتان متزامنتان لا تقدّمان الزمن مرتين
+    const moved = await admin.from("intervention_plans").update({ started_on, review_date: addDaysISO(started_on, plan.review_days) })
+      .eq("id", plan.id).eq("status", "active").eq("started_on", plan.started_on!).select("id");
+    if (moved.error || !moved.data.length) return no("stale");
+    const shifted = await Promise.all((old.data ?? []).map(o => admin.from("skill_observations").update({ observed_on: addDaysISO(o.observed_on, -plan.review_days), simulated: true }).eq("id", o.id)));
+    const added = await admin.from("skill_observations").insert(rows);
+    if (added.error || shifted.some(r => r.error)) return no("failed");
+    await triggerAgent(db, profile, skillId, "review_due", plan.id);
     refresh();
-    return error ? failed : { ok: true };
+    return { ok: true };
   } catch {
-    return failed;
-  }
-}
-
-/** يحفظ نتيجة التجربة عند موعد المراجعة، من مجاميع الخادم فقط. */
-export async function finishTrial(skillId: string): Promise<AgentActionResult> {
-  if (!skillAgentEnabled()) return off;
-  await requireRole("teacher");
-  try {
-    const plan = await activePlan(skillId);
-    if (!plan) return stale;
-    const after = await readMeasure(await createClient(), skillId, trialPeriod(plan));
-    const early = todayISO() < plan.review_date!;
-    if (early && !(skillDemoMode() && after.totals.simulated)) return { ok: false, message: "لم يحن موعد المراجعة بعد." };
-    const outcome = evaluate(plan.baseline, after, plan.environment);
-    if (!outcome) return { ok: false, message: "نحتاج ملاحظات إضافية من المكانين قبل المقارنة." };
-    const { error } = await createAdminClient().from("intervention_plans")
-      .update({ status: "completed", outcome, completed_at: new Date().toISOString() }).eq("id", plan.id).eq("status", "active");
-    refresh();
-    return error ? failed : { ok: true };
-  } catch {
-    return failed;
+    return no("failed");
   }
 }

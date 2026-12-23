@@ -1,159 +1,224 @@
-// رحلة 3–6 كاملة في المتصفح على نسخة محلية بوضع العرض (SKILL_DEMO_MODE=true):
-// node --env-file=.env.local scripts/test-skill-journey.mjs <tv_on|quiet> <improved|dropped|rejected> [--live] [مجلد اللقطات]
-// تعيد كل رحلة تهيئة بيانات العرض المحلية أولًا. دون --live يجب تشغيل الخادم بلا مفتاح Gemini، فيُختبر الانقطاع والمحاكاة المعلّمة.
+// رحلة العرض كاملة على نسخة محلية بمقاس الهاتف. الخادم: SKILL_DEMO_MODE=true SKILL_AGENT_MODEL=mock SKILL_AGENT_MOCK_MS=1200
+// npm run test:agent:e2e -- <ar|en> <main|reject|concern> [--shots <مجلد>] [--video <ملف.mp4>] [--wide]
+// تعيد بيانات العرض المحلية إلى البداية أولًا. لا تعيد تحميل أي صفحة: التحديث المباشر جزء من الاختبار.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { BASE, close, errors, login, noOverflow, rows, userClient } from "./skill-ui-lib.mjs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { dict } from "../lib/i18n/index.ts";
+import { close, db, enterDemo, errors, noOverflow, rows, userClient } from "./skill-ui-lib.mjs";
 
-const [answer, scenario, ...rest] = process.argv.slice(2);
-const live = rest.includes("--live");
-const shots = rest.find(x => !x.startsWith("--"));
-const t0 = Date.now();
-const log = m => console.log(`${((Date.now() - t0) / 1000).toFixed(1)}s ${m}`);
-execFileSync(process.execPath, ["--conditions=react-server", "--import", "tsx", "scripts/skill-demo.ts", "--baseline"], { stdio: "ignore" });
+const [lang = "ar", scenario = "main"] = process.argv.slice(2).filter(a => !a.startsWith("--"));
+const flag = name => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : null; };
+const shots = flag("--shots"), video = flag("--video"), t = dict(lang);
+const phone = { width: 390, height: 844 }, desk = { width: 1280, height: 860 };
+const size = process.argv.includes("--wide") ? desk : phone;
+const t0 = Date.now(), log = m => console.log(`${((Date.now() - t0) / 1000).toFixed(1)}s ${m}`);
+execFileSync(process.execPath, ["--conditions=react-server", "--import", "tsx", "scripts/skill-demo.ts", "--baseline"], { stdio: ["ignore", "ignore", "inherit"] });
 log("seeded");
 
-const button = (page, name) => page.getByRole("button", { name, exact: true });
-const shot = (page, name) => shots && page.screenshot({ path: `${shots}/${answer}-${name}.png`, fullPage: true });
-const plan = async () => (await rows("intervention_plans"))[0];
+let n = 0;
+if (shots) mkdirSync(shots, { recursive: true });
+const shot = async (page, name, focus) => {
+  await noOverflow(page, name);
+  if (!shots) return;
+  if (focus) await focus.evaluate(e => window.scrollTo(0, e.getBoundingClientRect().top + scrollY - 76));
+  else await page.evaluate(() => window.scrollTo(0, 0));
+  await page.waitForTimeout(300);
+  await page.evaluate(() => Promise.all(document.getAnimations().filter(a => a.animationName === "step-in").map(a => a.finished.catch(() => {}))));
+  await page.screenshot({ path: join(shots, `${String(++n).padStart(2, "0")}-${name}.png`) });
+};
+const button = (scope, name) => scope.getByRole("button", { name, exact: true });
+
+// ---- تصوير اختياري ----
+const frames = [], dir = video && mkdtempSync(join(tmpdir(), "skill-demo-"));
+let filming = null;
+async function film(page) {
+  if (!video) return;
+  if (filming?.page === page) return;
+  if (filming) { await filming.page.waitForTimeout(1200); await filming.cdp.send("Page.stopScreencast"); }
+  await page.bringToFront();
+  const cdp = await page.context().newCDPSession(page);
+  cdp.on("Page.screencastFrame", ({ data, sessionId }) => {
+    const file = join(dir, `${String(frames.length).padStart(5, "0")}.jpg`);
+    writeFileSync(file, Buffer.from(data, "base64"));
+    frames.push({ file, at: Date.now() });
+    cdp.send("Page.screencastFrameAck", { sessionId }).catch(() => {});
+  });
+  await cdp.send("Page.startScreencast", { format: "jpeg", quality: 90 });
+  filming = { page, cdp };
+}
+const see = async (locator, ms = 2500) => {
+  await locator.waitFor();
+  if (!video) return;
+  await locator.evaluate(e => e.scrollIntoView({ block: "center", behavior: "smooth" }));
+  await locator.page().waitForTimeout(ms);
+};
+const press = async (scope, name) => { await see(button(scope, name), 900); await button(scope, name).click(); };
 
 try {
-  const [skill] = await rows("student_skills", "id, student_id");
-  const [teacher, firstParent] = await Promise.all([login("teacher"), login("parent", { width: 360, height: 780 })]);
-  let parent = firstParent;
-  const studentUrl = `${BASE}/teacher/students/${skill.student_id}`;
-  await teacher.goto(studentUrl);
-  const agent = teacher.getByTestId("teacher-agent"), family = () => parent.getByTestId("family-agent");
-  const gap = page => page.getByTestId("gap-card");
+  const student = (await rows("students", "id, full_name")).find(s => s.full_name === "سامي").id;
+  const skill = (await rows("student_skills", "id, student_id")).find(s => s.student_id === student).id;
+  const mine = async table => (await rows(table)).filter(r => r.student_skill_id === skill).sort((a, b) => a.created_at.localeCompare(b.created_at));
+  const [T, P] = await Promise.all([enterDemo("teacher", t, size), enterDemo("parent", t, phone)]);
+  const teacher = T.page, parent = P.page;
+  await film(teacher);
+  await shot(teacher, "demo-entry");
+  await Promise.all([T.enter(), P.enter()]);
+  assert.deepEqual(await teacher.evaluate(() => [document.documentElement.lang, document.documentElement.dir]), lang === "en" ? ["en", "ltr"] : ["ar", "rtl"]);
+  await see(teacher.getByRole("heading", { name: t.teacher.title }));
+  const child = lang === "en" ? "Sami" : "سامي";
+  await teacher.getByRole("region", { name: t.teacher.students }).getByRole("link", { name: child }).click();
+  await teacher.waitForURL("**/teacher/agent/*-*");
 
-  // التسجيل يكمل 9/10 و3/10
-  const form = page => page.getByTestId("observation-form");
-  for (const [k, v] of [["opportunities", 2], ["independent", 2], ["prompted", 0]]) await form(teacher).locator(`[name=${k}]`).fill(String(v));
-  await form(teacher).locator("[name=context]").fill("اللعب بالمكعبات");
-  await button(parent, "طلبها بنفسه").click();
-  await button(parent, "طلبها بعد تذكير").click();
-  await form(parent).locator("[name=context]").fill("اللعب بالمكعبات");
-  await Promise.all([teacher, parent].map(async p => { await button(p, "حفظ الملاحظة").click(); await p.getByTestId("save-result").getByText("تم حفظ").waitFor(); }));
-  await Promise.all([teacher.reload(), parent.reload()]);
-  for (const p of [teacher, parent]) {
-    await gap(p).getByText("9 من 10").waitFor();
-    await gap(p).getByText("3 من 10").waitFor();
-    await gap(p).getByText("الفارق 60 نقطة لصالح المدرسة").waitFor();
-  }
-  await shot(teacher, "1-gap");
-  log("gap 60");
+  // 1. المعلمة تسجل، والوكيل يبدأ وحده
+  const form = teacher.getByTestId("observation-form"), agent = teacher.getByTestId("teacher-agent"), latest = teacher.getByTestId("agent-run").getByTestId("run-timeline").first();
+  const steps = latest.getByTestId("run-step"), family = parent.getByTestId("family-agent");
+  await see(form, 800);
+  for (const [k, v] of [["opportunities", 2], ["independent", 2], ["prompted", 0]]) await form.locator(`[name=${k}]`).fill(String(v));
+  await form.locator("[name=context]").fill(lang === "en" ? "Playing with blocks" : "اللعب بالمكعبات");
+  await shot(teacher, "teacher-records", form);
+  await press(teacher, t.observe.save);
+  const saved = Date.now();
+  await teacher.getByTestId("save-result").getByText(t.messages.saved).waitFor();
+  await teacher.locator('[data-testid=run-timeline][data-status=running]').first().waitFor();
+  const partial = await steps.count();
+  if (video) await see(latest, 500);
+  await shot(teacher, "agent-working", teacher.getByTestId("agent-run"));
+  await agent.getByText(t.teacher.waiting).waitFor();
+  log(`question ready ${Date.now() - saved}ms after save, live view showed ${partial} steps first`);
+  assert(partial < await steps.count(), "steps appear during the run");
+  await see(latest, 4000);
+  await shot(teacher, "agent-asks-family", teacher.getByTestId("agent-run"));
+  await see(teacher.getByTestId("gap-card"), 2500);
+  await teacher.getByTestId("gap-card").getByText(t.gap.points(60, "school")).waitFor();
+  await shot(teacher, "gap", teacher.getByTestId("gap-card"));
 
-  const step = async (label, next) => {
-    await button(teacher, label).click();
-    if (!live) {
-      await teacher.getByTestId("agent-error").getByText("خدمة الوكيل غير متاحة").waitFor();
-      await gap(teacher).getByText("9 من 10").waitFor(); // القياس مستمر أثناء الانقطاع
-      await button(teacher, "تابع بمحاكاة معلّمة").click();
+  // 2. الأسرة تجيب من هاتفها دون تحديث يدوي
+  await family.getByText(t.family.question).waitFor();
+  await film(parent);
+  await see(family, 2500);
+  if (scenario === "concern") await family.locator("[name=answer-note]").fill("صار يضرب رأسه أثناء اللعب");
+  await shot(parent, "family-question", family);
+  const answered = Date.now();
+  await press(family, scenario === "reject" ? t.answers.quiet : t.answers.tv_on);
+  await family.getByText(t.family.thanks).waitFor();
+  await see(family, 1500);
+
+  if (scenario === "concern") {
+    await agent.getByText(t.teacher.handed.concern).waitFor();
+    assert.equal((await mine("intervention_plans")).length, 0);
+    const [last] = (await mine("agent_runs")).slice(-1);
+    assert(!JSON.stringify(last.steps).includes("رأسه")); // النص لا يدخل السجل
+    assert.equal(last.metrics.model_calls, 0);
+    await shot(teacher, "concern-handed-to-teacher", agent);
+    await press(agent, t.teacher.reviewed);
+    await agent.getByTestId("plan-change").waitFor();
+    log("concern handed over, then continued after the teacher's review");
+  } else {
+    await film(teacher);
+    await agent.getByTestId("plan-change").waitFor();
+    log(`draft ready ${Date.now() - answered}ms after the family's answer`);
+    await see(latest, 4500);
+    await shot(teacher, "agent-proposes", teacher.getByTestId("agent-run"));
+    await see(agent.getByTestId("plan-change"), 4000);
+    const first = (await mine("intervention_plans"))[0];
+    assert.equal(first.change, scenario === "reject" ? "help_card" : "reduce_noise");
+    // المسودة غير متاحة للأسرة، لا في الصفحة ولا عبر الواجهة البرمجية
+    assert.equal(await parent.getByTestId("plan-change").count(), 0);
+    const api = await userClient("parent1@demo.washeeja");
+    for (const table of ["intervention_plans", "agent_runs"]) assert.deepEqual((await api.from(table).select("*")).data, []);
+
+    if (scenario === "reject") {
+      await press(agent, t.plan.reject);
+      await agent.locator("[name=decision-note]").fill("البطاقة لا تناسبه الآن");
+      await press(agent, t.plan.confirmReject);
+      await agent.getByText(t.changes.same_activity).waitFor();
+      const runs = await mine("agent_runs");
+      assert.equal(runs.filter(r => r.trigger === "observation").length, 1); // لم يتكرر السؤال
+      await press(agent, t.plan.edit);
+      await agent.locator("[name=action]").fill("استخدموا المكعبات نفسها وقت العصر في البيت والصف.");
+      await press(agent, t.plan.save);
+      await agent.getByText("وقت العصر").waitFor();
+      await press(agent, t.plan.approve);
+      await agent.getByText(t.plan.waitingFamily).waitFor();
+      await family.getByText("وقت العصر").waitFor();
+      await press(family, t.family.revise);
+      await family.locator("[name=decision-note]").fill("نفضّل الصباح");
+      await press(family, t.family.send);
+      await agent.getByText("نفضّل الصباح").waitFor();
+      assert.equal(await button(agent, t.plan.start).count(), 0);
+      log("rejection, edit and family revision loop passed");
+    } else {
+      // 3. الموافقات من صندوق اليوم
+      await teacher.getByRole("link", { name: t.teacher.title }).click();
+      const inbox = teacher.getByTestId("approvals");
+      await inbox.getByTestId("plan-change").waitFor();
+      await shot(teacher, "approval-inbox", inbox);
+      if (shots) {
+        await teacher.setViewportSize(desk);
+        await shot(teacher, "today-desktop");
+        await teacher.setViewportSize(size);
+      }
+      await press(inbox, t.plan.approve);
+      await inbox.getByText(t.teacher.noApprovals).waitFor();
+      await film(parent);
+      await family.getByText(t.family.statuses.teacher_approved).waitFor();
+      await see(family, 4000);
+      await shot(parent, "family-approves", family);
+      await press(family, t.family.accept);
+      await family.getByText(t.family.statuses.family_accepted).waitFor();
+      await film(teacher);
+      await teacher.getByRole("region", { name: t.teacher.students }).getByRole("link", { name: child }).click();
+      await press(agent, t.plan.start);
+      await agent.getByText(t.status.active).waitFor();
+      await see(agent.getByText(t.status.active), 1500);
+      await shot(teacher, "trial-active", agent);
+      // 4. تقديم الزمن: المراجعة تعمل وحدها عند حلول موعدها
+      await press(agent, t.teacher.improved);
+      const outcome = teacher.getByTestId("outcome-card");
+      await outcome.getByText(t.gap.of(7, 10)).waitFor();
+      await outcome.getByText(t.verdicts.sustain, { exact: true }).waitFor();
+      await outcome.getByText(t.simulated).waitFor();
+      await see(outcome, 5000);
+      await shot(teacher, "result", outcome);
+      await film(parent);
+      await parent.getByTestId("outcome-card").waitFor();
+      await see(parent.getByTestId("outcome-card"), 3500);
+      await shot(parent, "family-result", parent.getByTestId("outcome-card"));
+      const plan = (await mine("intervention_plans"))[0];
+      assert.equal(plan.status, "completed");
+      assert.equal(plan.outcome.verdict, "sustain");
+      const runs = await mine("agent_runs");
+      assert.deepEqual(runs.map(r => r.trigger), ["observation", "family_answer", "review_due"]);
+      log("run times ms " + JSON.stringify(runs.map(r => r.metrics.total_ms)));
+      assert(runs.every(r => !/[ء-ي]/.test(JSON.stringify(r.steps))));
     }
-    const problem = teacher.getByTestId("agent-error");
-    await next.or(problem).first().waitFor({ timeout: 200_000 });
-    assert.equal(await problem.count(), 0, "agent unavailable");
-  };
-  await step("حلّل الفارق", agent.getByText("بانتظار الأسرة"));
-  assert.equal(await agent.getByText(live ? "Gemini" : "محاكاة · دون نموذج", { exact: true }).count(), 1);
-  assert.equal((await rows("agent_runs")).length, 1);
-  await parent.reload();
-  await family().getByText("سؤال واحد لكم").waitFor();
-  await shot(parent, "2-question");
-  await family().getByRole("button", { name: answer === "tv_on" ? "يوجد صوت تلفاز أو أجهزة" : "المكان هادئ" }).click();
-  await family().getByText("إجابتكم").waitFor();
-  log("answered");
-
-  await teacher.reload();
-  await step("أعدّ مسودة التجربة", button(teacher, "اعتماد وإرسال للأسرة"));
-  const change = await teacher.getByTestId("plan-change").textContent();
-  if (answer === "quiet") assert(!change.includes("صوت")); else if (!live) assert(change.includes("خفض صوت"));
-  log("draft: " + change);
-  await shot(teacher, "3-draft");
-
-  if (scenario === "rejected") {
-    await button(teacher, "رفض الخطة").click();
-    await button(teacher, "حلّل الفارق").waitFor();
-    await step("حلّل الفارق", button(teacher, "اعتماد وإرسال للأسرة"));
-    const second = await teacher.getByTestId("plan-change").textContent();
-    assert.notEqual(second, change);
-    const runs = await rows("agent_runs");
-    assert.equal(runs.length, 2);
-    assert(runs.every(r => r.status === "drafted" && r.answer === answer)); // لم يتكرر السؤال
-    assert(runs.some(r => r.previous_plan_id));
-    assert.deepEqual(errors, []);
-    log(`Journey passed: rejected "${change}" then drafted "${second}"`);
-    await close();
-    process.exit(0);
   }
-
-  // المسودة غير متاحة للأسرة، لا في الصفحة ولا عبر الواجهة البرمجية
-  await parent.reload();
-  await gap(parent).waitFor();
-  assert.equal(await parent.getByTestId("plan-change").count(), 0);
-  const api = await userClient("parent1@demo.washeeja");
-  assert.deepEqual((await api.from("intervention_plans").select("*")).data, []);
-  assert.deepEqual((await api.from("agent_runs").select("*")).data, []);
-
-  await button(teacher, "اعتماد وإرسال للأسرة").click();
-  await agent.getByText("بانتظار موافقة الأسرة").waitFor();
-  assert.equal(await button(teacher, "ابدأ التجربة").count(), 0);
-
-  // إغلاق جلسة الأسرة ثم العودة: الخطة بانتظارها
-  await parent.context().close();
-  parent = await login("parent", { width: 360, height: 780 });
-  await family().getByText("بانتظار موافقتكم").waitFor();
-  await noOverflow(parent, "family plan 360");
-  await shot(parent, "4-family-plan");
-
-  // طلب تعديل يوقف التفعيل، والتعديل يعيد دورة الاعتماد
-  await button(parent, "نطلب تعديلًا").click();
-  await parent.locator("[name=decision-note]").fill("نفضّل وقت العصر");
-  await button(parent, "إرسال الطلب").click();
-  await family().getByText("أرسلنا طلب التعديل").waitFor();
-  await teacher.reload();
-  await agent.getByText("نفضّل وقت العصر").waitFor();
-  assert.equal(await button(teacher, "ابدأ التجربة").count(), 0);
-  await button(teacher, "تعديل").click();
-  await teacher.locator("[name=action]").fill("جرّبوا التغيير أثناء اللعب وقت العصر، وقدّموا المساعدة كالمعتاد.");
-  await button(teacher, "حفظ التعديل").click();
-  await button(teacher, "اعتماد وإرسال للأسرة").click();
-  await agent.getByText("بانتظار موافقة الأسرة").waitFor();
-  await parent.reload();
-  await family().getByText("وقت العصر").waitFor();
-  await button(parent, "نوافق على التجربة").click();
-  await family().getByText("بانتظار بدء المعلم").waitFor();
-  assert.equal((await plan()).status, "family_accepted");
-  await teacher.reload();
-  await button(teacher, "ابدأ التجربة").click();
-  await agent.getByText("تجربة نشطة").waitFor();
-  assert.equal(await button(teacher, "اعرض نتيجة التجربة").count(), 0); // قبل موعد المراجعة
-  log("active");
-
-  await button(teacher, scenario === "improved" ? "محاكاة ارتفاع البيت" : "محاكاة انخفاض المدرسة").click();
-  await gap(teacher).getByText("الفارق 20 نقطة").waitFor();
-  await gap(teacher).getByText("محاكاة · بيانات اصطناعية").waitFor();
-  await button(teacher, "اعرض نتيجة التجربة").click();
-  const outcome = teacher.getByTestId("outcome-card");
-  await outcome.getByText(scenario === "improved" ? "التثبيت والمتابعة" : "تحتاج مراجعة", { exact: true }).waitFor();
-  await outcome.getByText(scenario === "improved" ? "7 من 10" : "5 من 10").waitFor();
-  if (scenario === "dropped") await outcome.getByText("راجعوا ما تغيّر في الصف").waitFor();
-  await teacher.getByTestId("last-observation").getByText("محاكاة").waitFor({ state: "detached" });
-  await noOverflow(teacher, "outcome 1280");
-  await shot(teacher, "5-outcome");
-  await teacher.setViewportSize({ width: 360, height: 780 });
-  await noOverflow(teacher, "teacher 360");
-  await shot(teacher, "6-teacher-phone");
-  await parent.reload();
-  await parent.getByTestId("outcome-card").waitFor();
-  await noOverflow(parent, "outcome 360");
-
-  const saved = await plan();
-  assert.equal(saved.status, "completed");
-  assert.equal(saved.outcome.verdict, scenario === "improved" ? "sustain" : "review");
-  assert.equal((await rows("reports", "id")).length, 0);
+  if (lang === "en") for (const page of [teacher, parent]) {
+    // نص عربي متبقٍ في الواجهة الإنجليزية (عدا زر اللغة وما كتبه الناس، وهو dir=auto أو داخل حقل)
+    const left = await page.evaluate(() => {
+      const out = [], w = document.createTreeWalker(document.querySelector("main"), NodeFilter.SHOW_TEXT);
+      while (w.nextNode()) { const e = w.currentNode.parentElement; if (/[ء-ي]/.test(w.currentNode.data) && !e.closest("[dir=auto],button[aria-label],textarea,script")) out.push(w.currentNode.data); }
+      return out;
+    });
+    assert.deepEqual(left.filter(x => !x.includes("نفضّل")), []);
+  }
+  const { count } = await db.from("reports").select("id", { count: "exact", head: true });
+  assert.equal(count, 0); // لم يُرسل أي تقرير
   assert.deepEqual(errors, []);
-  log(`Journey passed: ${answer}/${scenario} ${live ? "LIVE" : "MOCK"}`);
+  if (video) {
+    await filming.page.waitForTimeout(800);
+    await filming.cdp.send("Page.stopScreencast");
+    const path = f => f.replaceAll("\\", "/");
+    const list = frames.map((f, i) => `file '${path(f.file)}'\nduration ${Math.min(5, Math.max(0.02, ((frames[i + 1]?.at ?? f.at + 2000) - f.at) / 1000))}`).join("\n");
+    writeFileSync(join(dir, "list.txt"), `${list}\nfile '${path(frames.at(-1).file)}'\n`);
+    execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", join(dir, "list.txt"), "-vf", "fps=30,scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2:color=0xfff9fb,format=yuv420p", "-c:v", "libx264", "-crf", "20", video]);
+    log("recorded " + video);
+  }
+  log(`Journey passed: ${lang}/${scenario} (simulated model)`);
 } finally {
   await close();
+  if (dir) rmSync(dir, { recursive: true, force: true });
 }

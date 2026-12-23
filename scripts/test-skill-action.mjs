@@ -27,7 +27,7 @@ await db.query("insert into guardian_links(student_id,parent_id,relation) values
 await db.query("insert into student_skills(id,student_id,skill_key,name,definition) values ($1,$2,'help','طلب المساعدة','أثناء اللعب')", [skill,student]);
 
 let actor = teacher, clients = 0, failure = "", writes = 0;
-const refreshed = [];
+const refreshed = [], runs = [];
 const unexpected = [];
 // Each operation gets the caller's RLS context, including concurrent requests.
 function query(uid, sql, args) {
@@ -87,6 +87,7 @@ function client() {
 }
 
 mock.module("../lib/supabase/server.ts", { namedExports: { createClient: client } });
+mock.module("../lib/agent/trigger.ts", { namedExports: { triggerAgent: async (...args) => { runs.push(args[3] + args[4]); } } });
 mock.module("next/headers", { namedExports: { headers: async () => new Headers() } });
 mock.module("next/navigation", { namedExports: { redirect: path => { throw Error("redirect " + path); } } });
 mock.module("next/cache", { namedExports: { revalidatePath: path => refreshed.push(path) } });
@@ -136,10 +137,10 @@ assert.equal(saved.length, 1);
 assert.equal(saved[0].observer_id, teacher);
 assert.equal(saved[0].environment, "school");
 assert.equal(saved[0].day, todayISO());
-assert.equal(refreshed[0], "/teacher/students/" + student);
+assert.equal(refreshed[0], "/teacher/agent/" + student);
 actor = parent;
 assert((await save({ ...input, requestId: id(), independent: 3, prompted: 5 })).ok);
-assert.equal(refreshed.at(-1), "/parent");
+assert.equal(refreshed.at(-1), "/parent/skill");
 for (const status of ["unobserved","no_opportunity"]) {
   assert((await save({ ...input, requestId: id(), status, opportunities: 0, independent: 0, prompted: 0, promptType: null })).ok);
 }
@@ -147,5 +148,6 @@ const all = await rows();
 assert.equal(all.length, 4);
 assert.equal(all.filter(r => r.environment === "home" && r.observer_id === parent).length, 3);
 assert.deepEqual(unexpected, []);
+assert.equal(new Set(runs).size, 4); // حدث واحد لكل ملاحظة محفوظة
 await db.close();
 console.log("Action + PGlite passed: auth, validation, RLS, concurrent replay, conflict, independent saves, errors and disabled feature");

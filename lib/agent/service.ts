@@ -1,156 +1,237 @@
 import "server-only";
-import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { InterventionStatus, ObservationEnvironment, ProgressForecast } from "@/lib/contracts/agent";
+import type { InterventionStatus, ObservationEnvironment } from "@/lib/contracts/agent";
 import { addDaysISO, todayISO } from "@/lib/dates";
 import { retrieveKnowledge } from "@/lib/knowledge/retrieve";
-import { forecast, measure, toTotals, weekEnding, type Measure, type Period, type TotalsRow } from "@/lib/skills/metrics";
+import { forecast, measure, type Forecast, toTotals, weekEnding, type Measure, type Period, type TotalsRow } from "@/lib/skills/metrics";
 import type { Outcome } from "@/lib/skills/outcome";
-import { liveGenerate, mockGenerate, runCycle, targetEnvironment, type Source, type ToolLog } from "./cycle";
-import { allowedChanges, MIN_GAP, type Answer, type Change, type PreviousTrial } from "./rules";
+import { budgetedModel } from "./budget";
+import { runAgent, type Memory, type Metrics, type RunSource, type Source, type Step, type Trigger } from "./core";
+import { geminiModel, mockModel, type Model } from "./model";
+import { NO_REPLY_DAYS, type Answer, type Bi, type Change } from "./rules";
 
-/** أدوات العرض (محاكاة النموذج وأسبوع المتابعة) لا تعمل في إنتاج Vercel مهما كانت الإعدادات. */
-export const skillDemoMode = () => process.env.SKILL_DEMO_MODE === "true" && process.env.VERCEL_ENV !== "production";
+const production = () => process.env.VERCEL_ENV === "production";
+/** أدوات العرض (محاكاة النموذج وتقديم الزمن) لا تعمل في إنتاج Vercel مهما كانت الإعدادات. */
+export const skillDemoMode = () => process.env.SKILL_DEMO_MODE === "true" && !production();
+
+/**
+ * على Vercel يُستخدم مفتاح التطبيق. خارجها لا يُستخدم إلا مفتاح التطوير، فلا يستهلك الاختبار المحلي حصة الموقع.
+ * null يعني أن الوكيل يكمل بالقواعد الحتمية.
+ */
+function currentModel(): Model | null {
+  if (skillDemoMode() && process.env.SKILL_AGENT_MODEL === "mock") return mockModel(Number(process.env.SKILL_AGENT_MOCK_MS) || 0);
+  if (!process.env.VERCEL) return budgetedModel();
+  const { GEMINI_API_KEY: key, GEMINI_MODEL: name } = process.env;
+  return key && name ? geminiModel(key, name) : null;
+}
 
 export type PlanRow = {
-  id: string; student_skill_id: string; status: InterventionStatus; version: number; environment: ObservationEnvironment;
-  change: Change; hypothesis: string; action: string; knowledge: Source[]; baseline: Measure; review_days: number;
+  id: string; student_skill_id: string; run_id: string; status: InterventionStatus; version: number; environment: ObservationEnvironment;
+  change: Change; hypothesis: Bi; action: Bi; knowledge: Source[]; baseline: Measure; review_days: number;
   teacher_approved_by: string | null; family_accepted_by: string | null; decision_note: string | null;
-  started_on: string | null; review_date: string | null; outcome: Outcome | null;
+  started_on: string | null; review_date: string | null; outcome: Outcome | null; completed_at: string | null; created_at: string;
 };
+export type RunStatus = "running" | "question" | "answered" | "drafted" | "no_action" | "handed" | "reviewed" | "closed" | "failed";
 export type RunRow = {
-  id: string; status: "question" | "answered" | "drafted" | "closed"; source: "gemini" | "mock"; evidence: Measure;
-  question: string; answer: Answer | null; answered_by: string | null; answered_at: string | null; tools: ToolLog[]; created_at: string;
+  id: string; student_skill_id: string; trigger: Trigger; status: RunStatus; source: RunSource | null; reason: string | null;
+  evidence: Measure | null; question: Bi | null; answer: Answer | null; answer_note: string | null;
+  steps: Step[]; metrics: Metrics | null; parent_run_id: string | null; created_at: string; started_at: string;
 };
-const PLAN_COLUMNS = "id, student_skill_id, status, version, environment, change, hypothesis, action, knowledge, baseline, review_days, teacher_approved_by, family_accepted_by, decision_note, started_on, review_date, outcome";
-const RUN_COLUMNS = "id, status, source, evidence, question, answer, answered_by, answered_at, tools, created_at";
+const PLAN_COLUMNS = "id, student_skill_id, run_id, status, version, environment, change, hypothesis, action, knowledge, baseline, review_days, teacher_approved_by, family_accepted_by, decision_note, started_on, review_date, outcome, completed_at, created_at";
+export const RUN_COLUMNS = "id, student_skill_id, trigger, status, source, reason, evidence, question, answer, answer_note, steps, metrics, parent_run_id, created_at, started_at";
 
 function must<T>({ data, error }: { data: T; error: { message: string; code?: string } | null }): T {
   if (error) throw new Error("db " + (error.code ?? ""));
   return data;
 }
+const DAY = 86_400_000;
+const STALE_MS = 60_000;
+/** تشغيلات لكل مستخدم في الدقيقة، محسوبة من القاعدة فتسري على كل نسخ الخادم. */
+export const MAX_RUNS_PER_MINUTE = 8;
+const within = (iso: string, ms: number) => Date.now() - Date.parse(iso) < ms;
+const isClosed = (p: PlanRow) => p.status === "rejected" || p.status === "completed";
 
 export async function readMeasure(db: SupabaseClient, skillId: string, period: Period): Promise<Measure> {
-  const rows = must(await db.rpc("skill_totals", { p_skill: skillId, p_from: period.from, p_to: period.to }));
-  return measure(period, toTotals((rows ?? []) as TotalsRow[]));
+  return measure(period, toTotals((must(await db.rpc("skill_totals", { p_skill: skillId, p_from: period.from, p_to: period.to })) ?? []) as TotalsRow[]));
 }
-
-export async function loadPlans(db: SupabaseClient, skillId: string) {
-  const plans = (must(await db.from("intervention_plans").select(PLAN_COLUMNS).eq("student_skill_id", skillId)
+export async function loadPlans(db: SupabaseClient, skillId: string): Promise<PlanRow[]> {
+  return (must(await db.from("intervention_plans").select(PLAN_COLUMNS).eq("student_skill_id", skillId)
     .order("created_at", { ascending: false }).limit(10)) ?? []) as unknown as PlanRow[];
-  return {
-    open: plans.find(p => p.status !== "rejected" && p.status !== "completed") ?? null,
-    closed: plans.find(p => p.status === "rejected" || p.status === "completed") ?? null,
-    completed: plans.find(p => p.status === "completed") ?? null,
-  };
+}
+export async function loadRuns(db: SupabaseClient, skillId: string, limit = 10): Promise<RunRow[]> {
+  return (must(await db.from("agent_runs").select(RUN_COLUMNS).eq("student_skill_id", skillId)
+    .order("created_at", { ascending: false }).limit(limit)) ?? []) as unknown as RunRow[];
 }
 
 /** أيام المتابعة تبدأ بعد يوم التفعيل، فلا تختلط بقياس ما قبل التجربة. */
-export const trialPeriod = (p: PlanRow): Period => ({ from: addDaysISO(p.started_on!, 1), to: p.review_date! });
-
-const currentWeek = (completed: PlanRow | null) =>
-  weekEnding(todayISO(), completed?.review_date ? addDaysISO(completed.review_date, 1) : null);
-
-export type SkillState = {
-  current: Measure; trial: boolean; forecast: ProgressForecast[];
-  plan: PlanRow | null; completed: PlanRow | null; latestRun: RunRow | null;
-};
-
-/** حالة المهارة بصلاحيات صاحب الجلسة. الأسرة لا تصلها تشغيلات الوكيل ولا المسودات (RLS). */
-export async function loadSkillState(db: SupabaseClient, skillId: string): Promise<SkillState> {
-  const [plans, runs] = await Promise.all([
-    loadPlans(db, skillId),
-    db.from("agent_runs").select(RUN_COLUMNS).eq("student_skill_id", skillId).order("created_at", { ascending: false }).limit(1),
-  ]);
-  const trial = plans.open?.status === "active";
-  const period = trial ? trialPeriod(plans.open!) : currentWeek(plans.completed);
-  const before = { from: addDaysISO(period.from, -7), to: addDaysISO(period.from, -1) };
-  const [current, previous] = await Promise.all([
-    readMeasure(db, skillId, period),
-    trial || plans.completed ? null : readMeasure(db, skillId, before),
-  ]);
-  return {
-    current, trial, forecast: previous ? forecast(previous, current, trial) : [],
-    plan: plans.open, completed: plans.completed, latestRun: ((must(runs) ?? []) as unknown as RunRow[])[0] ?? null,
-  };
+function trialPeriod(p: PlanRow): Period {
+  // ملاحظات متأخرة تُقبل حتى أسبوعين بعد الموعد، فلا تعلق التجربة عند نقص البيانات
+  const limit = addDaysISO(p.review_date!, 14), today = todayISO();
+  const late = today < limit ? today : limit;
+  return { from: addDaysISO(p.started_on!, 1), to: late > p.review_date! ? late : p.review_date! };
+}
+function currentPeriod(plans: PlanRow[]): { period: Period; trial: PlanRow | null; completed: PlanRow | null } {
+  const trial = plans.find(p => p.status === "active") ?? null;
+  const completed = plans.find(p => p.status === "completed") ?? null;
+  return { trial, completed, period: trial ? trialPeriod(trial) : weekEnding(todayISO(), completed?.review_date ? addDaysISO(completed.review_date, 1) : null) };
 }
 
-export type AnalyzeResult = { ok: true } | { ok: false; message: string; offline?: boolean };
-const DAY = 86_400_000;
+/** خطوة لم تكتمل يلتقطها فتح الصفحة: إجابة لم تُعالَج، أو أسرة لم ترد، أو موعد مراجعة. */
+export type Due = { trigger: Trigger; key: string };
+export function dueTrigger(plans: PlanRow[], runs: RunRow[]): Due | null {
+  if (runs.some(r => r.status === "running" && within(r.started_at, STALE_MS))) return null;
+  const open = plans.find(p => !isClosed(p));
+  const done = (key: Trigger, parent?: string) => runs.some(r => r.trigger === key && r.status !== "failed" && r.status !== "running" && (!parent || r.parent_run_id === parent));
+  if (open) return open.status === "active" && open.review_date! <= todayISO() ? { trigger: "review_due", key: `${open.id}:${todayISO()}` } : null;
+  const q = runs.find(r => r.status === "answered" || r.status === "question");
+  if (q?.status === "answered" && !done("family_answer", q.id) && !plans.some(p => p.created_at > q.created_at)) return { trigger: "family_answer", key: q.id };
+  if (q?.status === "question" && !within(q.created_at, NO_REPLY_DAYS * DAY)) return { trigger: "no_reply", key: q.id };
+  return null;
+}
+
+export type SkillState = { current: Measure; trial: boolean; forecast: Forecast[]; plan: PlanRow | null; latestPlan: PlanRow | null; completed: PlanRow | null; runs: RunRow[]; due: Due | null };
+/** حالة المهارة بصلاحيات صاحب الجلسة. الأسرة لا تصلها تشغيلات الوكيل ولا المسودات (RLS). */
+export async function loadSkillState(db: SupabaseClient, skillId: string): Promise<SkillState> {
+  const [plans, runs] = await Promise.all([loadPlans(db, skillId), loadRuns(db, skillId)]);
+  const { period, trial, completed } = currentPeriod(plans);
+  const [current, previous] = await Promise.all([
+    readMeasure(db, skillId, period),
+    trial || completed ? null : readMeasure(db, skillId, { from: addDaysISO(period.from, -7), to: addDaysISO(period.from, -1) }),
+  ]);
+  return { current, trial: !!trial, forecast: previous ? forecast(previous, current, !!trial) : [], plan: plans.find(p => !isClosed(p)) ?? null, latestPlan: plans[0] ?? null, completed, runs, due: dueTrigger(plans, runs) };
+}
+
+export type BoardSkill = { id: string; student_id: string; skill_key: string; name_ar: string; student: { full_name: string }; plans: PlanRow[]; runs: RunRow[] };
+/** لوحة المعلمة: مهارات طلابها (RLS) مع تشغيلات أسبوعين وخططها، بثلاثة استعلامات مهما كان عدد الطلاب. */
+export async function loadTeacherBoard(db: SupabaseClient): Promise<BoardSkill[]> {
+  const since = new Date(Date.now() - 14 * DAY).toISOString();
+  const [skills, runs, plans] = await Promise.all([
+    db.from("student_skills").select("id, student_id, skill_key, name_ar:name, student:students!inner(full_name)").eq("is_active", true).order("created_at"),
+    db.from("agent_runs").select(RUN_COLUMNS).gte("created_at", since).order("created_at", { ascending: false }).limit(200),
+    db.from("intervention_plans").select(PLAN_COLUMNS).or(`created_at.gte.${since},status.eq.active`).order("created_at", { ascending: false }).limit(200),
+  ]);
+  const allRuns = must(runs) as unknown as RunRow[], allPlans = must(plans) as unknown as PlanRow[];
+  return (must(skills) as unknown as Omit<BoardSkill, "plans" | "runs">[]).map(s => ({ ...s, runs: allRuns.filter(r => r.student_skill_id === s.id), plans: allPlans.filter(p => p.student_skill_id === s.id) }));
+}
+
+type Actor = { id: string; role: string };
+export type SkillRef = { id: string; skill_key: string; student_id: string; students: { full_name: string; need_type: string } };
+/** RLS هي التي تقرر إن كانت المهارة تخص صاحب الجلسة. */
+export async function authorizeSkill(db: SupabaseClient, skillId: string): Promise<SkillRef | null> {
+  return must(await db.from("student_skills").select("id, skill_key, student_id, students!inner(full_name, need_type)")
+    .eq("id", skillId).eq("is_active", true).maybeSingle<SkillRef>());
+}
+
+export type Started = { runId: string | null; limited?: boolean; execute?: () => Promise<void> };
 
 /**
- * خطوة واحدة للوكيل بطلب المعلم: سؤال للأسرة، أو مسودة بعد إجابتها.
- * db عميل المعلم (RLS تتحقق من العلاقة)، وadmin للكتابة فقط بعد ذلك التحقق.
+ * يسجّل التشغيل فورًا ويعيد دالة التنفيذ ليشغّلها المستدعي داخل after().
+ * db عميل صاحب الحدث: بيانات الطفل تُقرأ بصلاحياته. admin يكتب سجل الوكيل، ويقرأه لهذه المهارة وحدها بعد التحقق من العلاقة.
  */
-export async function advanceAgent(db: SupabaseClient, admin: SupabaseClient, teacherId: string, skillId: string, simulate: boolean): Promise<AnalyzeResult> {
-  const skill = must(await db.from("student_skills").select("id, name, students!inner(need_type)")
-    .eq("id", skillId).eq("is_active", true).maybeSingle<{ id: string; name: string; students: { need_type: string } }>());
-  if (!skill) return { ok: false, message: "هذه المهارة غير متاحة." };
-
-  const [plans, runs] = await Promise.all([
-    loadPlans(db, skillId),
-    db.from("agent_runs").select(RUN_COLUMNS).eq("student_skill_id", skillId).order("created_at", { ascending: false }).limit(1),
+export async function startRun(db: SupabaseClient, admin: SupabaseClient, actor: Actor, skillId: string, trigger: Trigger, eventKey: string, wait = true): Promise<Started> {
+  const [skill, recent] = await Promise.all([
+    authorizeSkill(db, skillId),
+    admin.from("agent_runs").select("id", { count: "exact", head: true }).eq("created_by", actor.id).gte("started_at", new Date(Date.now() - 60_000).toISOString()),
   ]);
-  if (plans.open) return { ok: true };
-  const latest = ((must(runs) ?? []) as unknown as RunRow[])[0] ?? null;
-  const recent = (iso: string | null) => !!iso && Date.now() - Date.parse(iso) < 7 * DAY;
-  if (latest?.status === "question") {
-    if (recent(latest.created_at)) return { ok: true };
-    must(await admin.from("agent_runs").update({ status: "closed" }).eq("id", latest.id).eq("status", "question"));
+  if (!skill) return { runId: null };
+  must(recent);
+  if ((recent.count ?? 0) >= MAX_RUNS_PER_MINUTE) return { runId: null, limited: true };
+
+  const now = () => new Date().toISOString();
+  // خادم توقف في منتصف تشغيل: يُحرَّر المكان بعد دقيقة
+  must(await admin.from("agent_runs").update({ status: "failed", finished_at: now() }).eq("student_skill_id", skillId).eq("status", "running").lt("started_at", new Date(Date.now() - STALE_MS).toISOString()));
+
+  const input_key = `${trigger}:${eventKey}`;
+  let run = await admin.from("agent_runs").insert({ student_skill_id: skillId, created_by: actor.id, trigger, input_key }).select("id, started_at").maybeSingle<{ id: string; started_at: string }>();
+  if (run.error?.code === "23505") {
+    const existing = must(await admin.from("agent_runs").select("id, status").eq("student_skill_id", skillId).eq("input_key", input_key).maybeSingle<{ id: string; status: RunStatus }>());
+    if (existing?.status !== "failed") {
+      // ملاحظة وصلت أثناء تشغيل آخر: ينتظر حدثها دوره كي لا يضيع
+      if (!existing && wait) {
+        const busy = must(await admin.from("agent_runs").select("id").eq("student_skill_id", skillId).eq("status", "running").maybeSingle<{ id: string }>());
+        return { runId: busy?.id ?? null, execute: async () => {
+          for (let i = 0; i < 30; i++) {
+            await new Promise(r => setTimeout(r, 1_000));
+            const next = await startRun(db, admin, actor, skillId, trigger, eventKey, false);
+            if (next.execute) return next.execute();
+          }
+        } };
+      }
+      const busy = existing ?? must(await admin.from("agent_runs").select("id").eq("student_skill_id", skillId).eq("status", "running").maybeSingle<{ id: string }>());
+      return { runId: busy?.id ?? null };
+    }
+    run = await admin.from("agent_runs").update({ status: "running", finished_at: null, started_at: now(), steps: [] }).eq("id", existing.id).eq("status", "failed").select("id, started_at").maybeSingle();
+    if (run.error?.code === "23505") return { runId: null };
   }
+  const row = must(run);
+  if (!row) return { runId: null };
+  return { runId: row.id, execute: () => execute(db, admin, skill, row.id, trigger) };
+}
 
-  const resume = latest?.status === "answered" ? latest : null;
-  const evidence = resume?.evidence ?? await readMeasure(db, skillId, currentWeek(plans.completed));
-  if (!evidence.enough) return { ok: false, message: "نحتاج ملاحظات إضافية قبل التحليل." };
-  if (Math.abs(evidence.gap.points!) < MIN_GAP) return { ok: false, message: "الأداء متقارب بين المدرسة والبيت، ولا حاجة إلى تجربة الآن." };
-
-  const closed = plans.closed;
-  const previous: PreviousTrial | null = closed && {
-    change: closed.change, environment: closed.environment, status: closed.status as "rejected" | "completed", verdict: closed.outcome?.verdict ?? null,
-  };
-  // إجابة الأسرة صالحة أسبوعًا، فلا نكرر السؤال نفسه بعد رفض مسودة
-  const known = resume ?? (latest?.status === "drafted" && recent(latest.answered_at) ? latest : null);
-  const answer = known?.answer ?? null;
-  const tools: ToolLog[] = [
-    { name: "check_data", result: "البيانات كافية" },
-    { name: "calculate_generalization_gap", result: `${Math.round(Math.abs(evidence.gap.points!))} نقطة` },
-  ];
-
-  let result: Awaited<ReturnType<typeof runCycle>>;
+async function execute(db: SupabaseClient, admin: SupabaseClient, skill: SkillRef, runId: string, trigger: Trigger) {
+  const update = (values: Record<string, unknown>) => admin.from("agent_runs").update(values).eq("id", runId).eq("status", "running");
+  // كتابة الخطوات متسلسلة ولا تؤخر التنفيذ
+  let writes: Promise<unknown> = Promise.resolve();
   try {
-    const allowed = answer ? allowedChanges(answer, targetEnvironment(evidence), previous) : [];
-    const { model, generate } = simulate ? { model: "mock", generate: mockGenerate(answer, allowed) } : liveGenerate();
-    result = await runCycle({
-      skillName: skill.name, evidence, answer, previous,
-      search: q => retrieveKnowledge(db, q, skill.students.need_type, 2),
-    }, model, generate);
-  } catch (error) {
-    // لا نسجل نص الخطأ، فقد يحمل عنوان الطلب
-    console.error("[agent] cycle failed", (error as { status?: number })?.status ?? (error as Error)?.name);
-    return { ok: false, offline: true, message: "خدمة الوكيل غير متاحة الآن. القياس والتسجيل مستمران، ويمكنك المحاولة لاحقًا." };
-  }
+    const plansNow = loadPlans(admin, skill.id);
+    const runsNow = loadRuns(admin, skill.id, 20);
+    const totals = plansNow.then(plans => readMeasure(db, skill.id, currentPeriod(plans).period));
+    // يُنتظران داخل النواة. نمنع تحذير الرفض غير المعالج إن فشل أحدهما أولًا
+    totals.catch(() => {});
+    runsNow.catch(() => {});
+    let questionRun: RunRow | null = null, active: PlanRow | null = null;
 
-  const source = simulate ? "mock" : "gemini";
-  const log = [...tools, ...result.tools];
-  let runId = resume?.id;
-  if (!runId) {
-    const input_key = createHash("sha256").update(JSON.stringify([evidence.totals, closed?.id ?? null])).digest("hex");
-    const question = result.kind === "question" ? result.question : known!.question;
-    const created = await admin.from("agent_runs").insert({
-      student_skill_id: skillId, created_by: teacherId, input_key, source, evidence, question, tools: log, previous_plan_id: closed?.id ?? null,
-      status: answer ? "answered" : "question",
-      ...(answer ? { answer, answered_by: known!.answered_by, answered_at: known!.answered_at } : {}),
-    }).select("id").single();
-    if (created.error?.code === "23505") return { ok: true }; // سبقنا طلب مماثل
-    runId = must(created)!.id as string;
-  }
-  if (result.kind === "plan") {
-    const { environment, change, hypothesis, action, knowledge } = result;
-    const saved = await admin.from("intervention_plans").insert({
-      student_skill_id: skillId, run_id: runId, environment, change, hypothesis, action, knowledge, baseline: evidence,
+    const loadMemory = async (): Promise<Memory> => {
+      const [plans, runs] = await Promise.all([plansNow, runsNow]);
+      const completed = plans.find(p => p.status === "completed");
+      const open = plans.find(p => !isClosed(p)) ?? null;
+      active = open?.status === "active" ? open : null;
+      const previousRun = runs.find(r => r.id !== runId);
+      // طلب المعلمة بعد الإحالة يعني أنها قرأت الملاحظة وحكمت عليها
+      const reviewed = trigger === "teacher_request" && previousRun?.status === "handed";
+      questionRun = runs.find(r => (r.status === "question" || r.status === "answered") && r.evidence && (!completed || r.created_at > completed.completed_at!) && (r.status === "question" || within(r.created_at, 14 * DAY))) ?? null;
+      return {
+        openPlan: open && { status: open.status, baseline: open.baseline, environment: open.environment },
+        question: questionRun && {
+          status: questionRun.status === "question" ? "pending" : "answered", answer: questionRun.answer,
+          note: reviewed ? null : questionRun.answer_note, evidence: questionRun.evidence!,
+        },
+        past: plans.filter(p => isClosed(p) && (p.status === "completed" || within(p.created_at, 7 * DAY)))
+          .map(p => ({ change: p.change, environment: p.environment, status: p.status as "rejected" | "completed", verdict: p.outcome?.verdict ?? null, note: reviewed ? null : p.decision_note })),
+      };
+    };
+
+    const result = await runAgent(trigger, {
+      readTotals: () => totals, loadMemory,
+      search: q => retrieveKnowledge(db, q, skill.students.need_type, 2),
+      model: currentModel(), skillKey: skill.skill_key, names: [skill.students.full_name],
+      onStep: (_, steps) => { writes = writes.then(() => update({ steps }), () => {}); },
     });
-    if (saved.error && saved.error.code !== "23505") must(saved);
-    if (!saved.error) must(await admin.from("agent_runs").update({ status: "drafted", source, tools: log }).eq("id", runId));
+    await writes;
+
+    const { decision } = result;
+    const q = questionRun as RunRow | null;
+    const linked = q && decision.kind !== "ask" ? { question: q.question, answer: result.answer ?? q.answer, answer_note: q.answer_note, parent_run_id: q.id } : {};
+    const done = { source: result.source, evidence: result.evidence, steps: result.steps, metrics: result.metrics, finished_at: new Date().toISOString(), ...linked };
+    const closePending = () => q?.status === "question"
+      ? admin.from("agent_runs").update({ status: "closed" }).eq("id", q.id).eq("status", "question") : null;
+
+    if (decision.kind === "ask") must(await update({ ...done, status: "question", question: decision.question }));
+    else if (decision.kind === "propose") {
+      const { environment, change, hypothesis, action, knowledge } = decision;
+      if (trigger === "no_reply") await closePending();
+      const saved = await admin.from("intervention_plans").insert({ student_skill_id: skill.id, run_id: runId, environment, change, hypothesis, action, knowledge, baseline: result.evidence });
+      // خطة مفتوحة سبقت هذا التشغيل: لا مسودة ثانية
+      if (saved.error?.code === "23505") must(await update({ ...done, status: "no_action", reason: "open_plan" }));
+      else { must(saved); must(await update({ ...done, status: "drafted" })); }
+    } else if (decision.kind === "review") {
+      must(await admin.from("intervention_plans").update({ status: "completed", outcome: decision.outcome, completed_at: new Date().toISOString() }).eq("id", active!.id).eq("status", "active"));
+      must(await update({ ...done, status: "reviewed", reason: decision.outcome.verdict }));
+    } else must(await update({ ...done, status: decision.kind === "hand" ? "handed" : "no_action", reason: decision.reason }));
+  } catch (error) {
+    await writes.catch(() => {});
+    // الرمز فقط: النص قد يحمل عنوان طلب أو محتوى
+    console.error("[agent] run failed", runId, (error as Error)?.name, /^db \w*$/.test((error as Error)?.message ?? "") ? (error as Error).message : "");
+    await update({ status: "failed", finished_at: new Date().toISOString() });
   }
-  return { ok: true };
 }

@@ -50,14 +50,15 @@ export function weekEnding(today: string, notBefore?: string | null): Period {
   return { from: notBefore && notBefore > from ? notBefore : from, to: today };
 }
 
+export type Forecast = ProgressForecast & { independent: number; opportunities: number };
 /** تقدير اختياري: أسبوعان كافيان ومتشابهان في البيئتين، ودون تجربة نشطة. */
-export function forecast(previous: Measure, current: Measure, trialActive: boolean): ProgressForecast[] {
+export function forecast(previous: Measure, current: Measure, trialActive: boolean): Forecast[] {
   if (trialActive || !previous.enough || !current.enough) return [];
   const envs = ["school", "home"] as const;
   if (envs.some(e => Math.abs(previous.gap[e]! - current.gap[e]!) > SIMILAR_POINTS)) return [];
   return envs.map(environment => {
     const a = previous.totals[environment], b = current.totals[environment];
     const opportunities = a.opportunities + b.opportunities, independent = a.independent + b.independent;
-    return { environment, expectedRate: (100 * independent) / opportunities, basis: `${independent} من ${opportunities} خلال أسبوعين` };
+    return { environment, independent, opportunities, expectedRate: (100 * independent) / opportunities, basis: `${independent} من ${opportunities} خلال أسبوعين` };
   });
 }

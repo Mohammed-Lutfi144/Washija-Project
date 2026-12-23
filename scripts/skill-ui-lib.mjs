@@ -33,7 +33,20 @@ export async function login(role, viewport = { width: 1280, height: 900 }) {
   await page.waitForURL("**/" + role);
   return page;
 }
-export const close = () => browser?.close();
+/** دخول من صفحة العرض بلغة محددة. يعيد الصفحة بعد وصولها إلى منطقة الوكيل. */
+export async function enterDemo(role, t, viewport) {
+  browser ??= await chromium.launch({ channel: "chrome", headless: true });
+  const context = await browser.newContext({ viewport, locale: "ar", deviceScaleFactor: 2 });
+  const page = await context.newPage();
+  page.setDefaultTimeout(20_000);
+  page.on("pageerror", e => errors.push(role + ": " + e.message));
+  await page.goto(BASE + "/demo");
+  if (t.appName === "Washijah") await page.getByRole("button", { name: "Switch to English" }).click();
+  await page.getByRole("heading", { name: t.demo.title }).waitFor();
+  return { page, enter: async () => { await page.getByRole("button", { name: t.demo[role] }).click(); await page.waitForURL(role === "teacher" ? "**/teacher/agent" : "**/parent/skill"); } };
+}
+/** إغلاق Chrome يعلق أحيانًا بعد نجاح الاختبار: نمهله خمس ثوانٍ ثم ننهي العملية (Playwright ينهي Chrome معها). */
+export const close = () => Promise.race([browser?.close(), new Promise(r => setTimeout(() => { setImmediate(() => process.exit(process.exitCode)); r(); }, 5_000).unref())]);
 export async function noOverflow(page, label) {
   const extra = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   assert(extra <= 0, `${label}: overflow ${extra}px`);

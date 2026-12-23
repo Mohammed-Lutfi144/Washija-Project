@@ -5,6 +5,8 @@ import { ResponseBadge } from "@/components/response-badge";
 import { Badge } from "@/components/ui/badge";
 import { buttonClasses } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { SkillLink } from "@/components/skills/skill-link";
+import { skillAgentEnabled } from "@/lib/agent/enabled";
 import { requireRole } from "@/lib/auth";
 import { addDaysISO, ageInYears, formatArabicDate, todayISO } from "@/lib/dates";
 import { createClient } from "@/lib/supabase/server";
@@ -89,6 +91,8 @@ export default async function TeacherHome() {
           </span>
         </a>
       </div>
+
+      {skillAgentEnabled() && <div className="mt-3"><SkillLink href="/teacher/agent" /></div>}
 
       {alertCount > 0 && (
         <section id="alerts" aria-label="التنبيهات" className="mt-6 scroll-mt-20">

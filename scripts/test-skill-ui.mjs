@@ -12,7 +12,7 @@ const shot = (page, name) => shots && page.screenshot({ path: `${shots}/${name}.
 
 async function teacherFlow(student) {
   const page = await login("teacher");
-  await page.goto(`${BASE}/teacher/students/${student}`);
+  await page.goto(`${BASE}/teacher/agent/${student}`);
   await form(page).waitFor();
   const fill = async (o, i, p) => {
     for (const [k, v] of Object.entries({ opportunities: o, independent: i, prompted: p })) await form(page).locator(`[name=${k}]`).fill(String(v));
@@ -24,11 +24,11 @@ async function teacherFlow(student) {
   }
   await fill(10, 9, 1);
   // انقطاع الشبكة: تبقى المدخلات ثم تنجح إعادة المحاولة بسجل واحد
-  await page.route("**/teacher/students/**", r => r.request().method() === "POST" ? r.abort() : r.continue());
+  await page.route("**/teacher/agent/**", r => r.request().method() === "POST" ? r.abort() : r.continue());
   await saveButton(page).click();
   await page.getByTestId("save-result").getByText("تعذّر الاتصال").waitFor();
   assert.equal(await form(page).locator("[name=independent]").inputValue(), "9");
-  await page.unroute("**/teacher/students/**");
+  await page.unroute("**/teacher/agent/**");
   await saveButton(page).click();
   await saved(page);
   await page.reload();
@@ -39,6 +39,7 @@ async function teacherFlow(student) {
 
 async function parentFlow() {
   const page = await login("parent", { width: 360, height: 780 });
+  await page.goto(BASE + "/parent/skill");
   await form(page).waitFor();
   const add = async (name, n) => { for (let i = 0; i < n; i++) await form(page).getByRole("button", { name, exact: true }).click(); };
   await add("طلبها بنفسه", 3);
@@ -50,7 +51,7 @@ async function parentFlow() {
   await saved(page);
   await page.reload();
   await last(page).getByText("الفرص 10 · باستقلالية 3 · بعد تلميح 5 · لم تُستخدم المهارة 2").waitFor();
-  for (const [chip, text] of [["لم تتح فرصة", "لم تتح فرصة."], ["تعذّرت الملاحظة", "تعذّرت الملاحظة."]]) {
+  for (const [chip, text] of [["لم تتح فرصة", "لم تتح فرصة. "], ["تعذّرت الملاحظة", "تعذّرت الملاحظة. "]]) {
     await form(page).getByRole("button", { name: chip }).click();
     assert.equal(await form(page).getByRole("button", { name: "طلبها بنفسه", exact: true }).count(), 0);
     await form(page).locator("[name=context]").fill("اللعب");

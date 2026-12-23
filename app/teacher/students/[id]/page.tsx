@@ -1,4 +1,4 @@
-import { ObservationPanel } from "@/components/skills/observation-panel";
+import { SkillLink } from "@/components/skills/skill-link";
 import { skillAgentEnabled } from "@/lib/agent/enabled";
 import { Suspense } from "react";
 import type { Metadata } from "next";
@@ -25,8 +25,6 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "ملف الطالب — وَشيجة" };
-/** إجراء الوكيل قد ينتظر عدة طلبات للنموذج. */
-export const maxDuration = 240;
 
 type LogRow = {
   id: string;
@@ -170,7 +168,7 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
 
       {skillAgentEnabled() && (
         <Suspense fallback={null}>
-          <ObservationPanel studentId={id} environment="school" />
+          <SkillLink href={`/teacher/agent/${id}`} />
         </Suspense>
       )}
 

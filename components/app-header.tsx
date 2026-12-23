@@ -2,12 +2,19 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { LogOut } from "lucide-react";
 import { signOut } from "@/app/actions/auth";
+import { LocalName, SignOutLabel } from "@/components/lang";
 import { Logo } from "@/components/logo";
 import { getProfile } from "@/lib/auth";
+import { nameIn } from "@/lib/i18n";
+import { getLang } from "@/lib/i18n/server";
 
 async function UserName() {
-  const profile = await getProfile();
-  return profile?.full_name ? <span className="hidden text-sm text-muted sm:inline">{profile.full_name}</span> : null;
+  const [profile, lang] = await Promise.all([getProfile(), getLang()]);
+  return profile?.full_name ? <span className="hidden text-sm text-muted sm:inline"><LocalName name={profile.full_name} en={nameIn(profile.full_name, "en")} lang={lang} /></span> : null;
+}
+
+async function SignOut() {
+  return <SignOutLabel lang={await getLang()} />;
 }
 
 /** الشريط العلوي للمناطق المحمية. */
@@ -29,7 +36,7 @@ export function AppHeader({ home, signOut: showSignOut = true }: { home: string;
               className="inline-flex h-11 items-center gap-2 rounded-xl px-3 text-sm text-muted transition-colors hover:bg-primary-soft hover:text-text"
             >
               <LogOut className="h-4 w-4" aria-hidden />
-              خروج
+              <Suspense fallback="خروج"><SignOut /></Suspense>
             </button>
           </form>
           )}

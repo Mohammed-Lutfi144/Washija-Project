@@ -2,7 +2,8 @@
  * بيانات عرض المهارات على Supabase محلي فقط. يرفض أي عنوان غير محلي.
  * node --conditions=react-server --import tsx --env-file=<ملف بيئة محلي> scripts/skill-demo.ts [--baseline | --exact]
  *   بلا خيار: حسابات وطالب ومهارة دون ملاحظات.
- *   --baseline: أربعة أيام سابقة. تسجيل 2/2 في المدرسة و1 مستقل + 1 بعد تلميح في البيت اليوم يكمل 9/10 و3/10.
+ *   --baseline: بداية العرض. ينقص سامي ملاحظة المدرسة اليوم (2 من 2) ليكتمل 9/10 مقابل 3/10 في البيت.
+ *     ليان ونوّاف طفلا الأسرة الثانية: الأولى أداؤها متقارب، والثاني بياناته قليلة.
  *   --core: حسابات وطلاب فقط، ويعمل على قاعدة بلا ترحيلات المهارات.
  *   --exact: خمسة أيام سابقة بالمجموع 9/10 و3/10.
  * كل تشغيل يعيد «مدرسة عرض المهارات» إلى نقطة البداية، ولا يمس أي مدرسة أخرى.
@@ -66,7 +67,7 @@ async function main() {
     account(usernameToEmail("demo.teacher"), "teacher", "المعلمة نورة", "demo.teacher"),
     account("parent1@demo.washeeja", "parent", "أم سامي"),
     account(usernameToEmail("other.teacher"), "teacher", "معلمة أخرى", "other.teacher"),
-    account("parent2@demo.washeeja", "parent", "ولي أمر آخر"),
+    account("parent2@demo.washeeja", "parent", "أم نوّاف"),
   ]);
   const add = async (full_name: string, guardian: string) => {
     const s = (await ok("student", db.from("students").insert({
@@ -77,23 +78,27 @@ async function main() {
     return s;
   };
   const sami = await add("سامي", parent);
-  await add("ليان", otherParent);
+  const layan = await add("ليان", otherParent), nawaf = await add("نوّاف", otherParent);
   if (process.argv.includes("--core")) return console.log(JSON.stringify({ student: sami }));
-  const skill = (await ok("skill", db.from("student_skills").insert({
-    student_id: sami, skill_key: target.skill.id, name: target.skill.name, definition: target.skill.definition,
-  }).select("id").single()))!.id;
+  const assign = async (student_id: string) => (await ok("skill", db.from("student_skills").insert({
+    student_id, skill_key: target.skill.id, name: target.skill.name, definition: target.skill.definition,
+  }).select("id").single()))!.id as string;
+  const skill = await assign(sami);
 
   // [مستقل، بعد تلميح] من فرصتين كل يوم
   const exact = process.argv.includes("--exact");
-  const days = exact || process.argv.includes("--baseline") ? {
-    school: [[2, 0], [1, 1], [2, 0], [2, 0], ...(exact ? [[2, 0]] : [])],
-    home: [[1, 1], [0, 1], [1, 1], [0, 1], ...(exact ? [[1, 1]] : [])],
-  } : { school: [], home: [] };
-  const rows = (["school", "home"] as const).flatMap(environment => days[environment].map(([independent, prompted], i) => ({
-    student_skill_id: skill, observer_id: environment === "school" ? teacher : parent, request_id: crypto.randomUUID(),
+  const baseline = exact || process.argv.includes("--baseline");
+  type Days = Record<"school" | "home", number[][]>;
+  const history = (id: string, guardian: string, days: Days) => (["school", "home"] as const).flatMap(environment => days[environment].map(([independent, prompted], i) => ({
+    student_skill_id: id, observer_id: environment === "school" ? teacher : guardian, request_id: crypto.randomUUID(),
     environment, status: "observed", opportunities: 2, independent, prompted, prompt_type: prompted ? "verbal" : null,
     context: "اللعب بالمكعبات", observed_on: addDaysISO(todayISO(), i - days[environment].length), simulated: true,
   })));
+  const rows = !baseline ? [] : [
+    ...history(skill, parent, { school: [[2, 0], [1, 1], [2, 0], [2, 0], ...(exact ? [[2, 0]] : [])], home: [[1, 1], [0, 1], [1, 1], [0, 1], [1, 1]] }),
+    ...history(await assign(layan), otherParent, { school: [[2, 0], [1, 1], [2, 0], [2, 0]], home: [[2, 0], [2, 0], [1, 1], [2, 0]] }),
+    ...history(await assign(nawaf), otherParent, { school: [[1, 1], [2, 0]], home: [[0, 2]] }),
+  ];
   if (rows.length) await ok("observations", db.from("skill_observations").insert(rows));
   console.log(JSON.stringify({ student: sami, skill, observations: rows.length }));
 }
