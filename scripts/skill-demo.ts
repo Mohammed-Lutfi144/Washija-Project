@@ -3,6 +3,7 @@
  * node --conditions=react-server --import tsx --env-file=<ملف بيئة محلي> scripts/skill-demo.ts [--baseline | --exact]
  *   بلا خيار: حسابات وطالب ومهارة دون ملاحظات.
  *   --baseline: أربعة أيام سابقة. تسجيل 2/2 في المدرسة و1 مستقل + 1 بعد تلميح في البيت اليوم يكمل 9/10 و3/10.
+ *   --core: حسابات وطلاب فقط، ويعمل على قاعدة بلا ترحيلات المهارات.
  *   --exact: خمسة أيام سابقة بالمجموع 9/10 و3/10.
  * كل تشغيل يعيد «مدرسة عرض المهارات» إلى نقطة البداية، ولا يمس أي مدرسة أخرى.
  */
@@ -36,13 +37,16 @@ async function reset() {
   const schools = await ok("schools", db.from("schools").select("id").eq("name", SCHOOL));
   for (const { id } of schools ?? []) {
     const students = (await ok("students", db.from("students").select("id").eq("school_id", id)))!.map(s => s.id);
-    const skills = (await ok("skills", db.from("student_skills").select("id").in("student_id", students)))!.map(s => s.id);
+    // قاعدة بلا 0010–0012 (اختبار التوافق): لا جداول مهارات لحذفها
+    const found = await db.from("student_skills").select("id").in("student_id", students);
+    if (found.error && found.error.code !== "PGRST205") throw new Error("skills: " + found.error.message);
+    const skills = (found.data ?? []).map(s => s.id);
     for (const table of ["intervention_plans", "agent_runs", "skill_observations"]) {
       const { error } = await db.from(table).delete().in("student_skill_id", skills);
       // الجداول اللاحقة قد لا تكون موجودة في ترحيل أقدم
       if (error && error.code !== "PGRST205") throw new Error(table + ": " + error.message);
     }
-    await ok("skills", db.from("student_skills").delete().in("id", skills));
+    if (skills.length) await ok("skills", db.from("student_skills").delete().in("id", skills));
     await ok("students", db.from("students").delete().in("id", students));
     const people = await ok("profiles", db.from("profiles").select("id").eq("school_id", id));
     for (const p of people ?? []) {
@@ -74,6 +78,7 @@ async function main() {
   };
   const sami = await add("سامي", parent);
   await add("ليان", otherParent);
+  if (process.argv.includes("--core")) return console.log(JSON.stringify({ student: sami }));
   const skill = (await ok("skill", db.from("student_skills").insert({
     student_id: sami, skill_key: target.skill.id, name: target.skill.name, definition: target.skill.definition,
   }).select("id").single()))!.id;
