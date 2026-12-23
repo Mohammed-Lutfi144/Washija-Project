@@ -25,6 +25,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "ملف الطالب — وَشيجة" };
+/** إجراء الوكيل قد ينتظر عدة طلبات للنموذج. */
+export const maxDuration = 240;
 
 type LogRow = {
   id: string;

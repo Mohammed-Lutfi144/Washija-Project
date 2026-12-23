@@ -34,6 +34,7 @@ export async function loadSkillCard(
   const last = await db.from("skill_observations")
     .select("status, opportunities, independent, prompted, context, observed_on")
     .eq("student_skill_id", skill.data.id).eq("observer_id", observerId).eq("environment", environment)
+    .eq("simulated", false) // صفوف العرض ليست ملاحظة كتبها صاحب الحساب
     .order("created_at", { ascending: false }).limit(1).maybeSingle<LastObservation>();
   if (last.error) return { state: "error" };
   return { state: "ready", skill: skill.data, last: last.data };

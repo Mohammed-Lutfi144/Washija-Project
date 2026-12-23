@@ -1,5 +1,8 @@
+import { FamilyAgent, TeacherAgent } from "@/components/skills/agent-section";
+import { GapCard } from "@/components/skills/gap-card";
 import { ObservationCard } from "@/components/skills/observation-card";
 import { Card, CardTitle } from "@/components/ui/card";
+import { loadSkillState } from "@/lib/agent/service";
 import { requireRole } from "@/lib/auth";
 import type { ObservationEnvironment } from "@/lib/contracts/agent";
 import { formatArabicDate } from "@/lib/dates";
@@ -42,8 +45,10 @@ export async function ObservationPanel({ studentId, environment }: { studentId: 
       </Card>
     );
   }
+  const state = await loadSkillState(db, card.skill.id).catch(() => null);
   return (
     <section aria-label="متابعة المهارة" className="space-y-4">
+      {state && environment === "home" && <FamilyAgent db={db} skillId={card.skill.id} state={state} />}
       <Card className="space-y-4">
         <div>
           <CardTitle>{card.skill.name}</CardTitle>
@@ -52,6 +57,14 @@ export async function ObservationPanel({ studentId, environment }: { studentId: 
         {card.last && <LastSummary last={card.last} />}
         <ObservationCard studentSkillId={card.skill.id} environment={environment} />
       </Card>
+      {state ? (
+        <>
+          <GapCard m={state.current} trial={state.trial} forecast={state.forecast} />
+          {environment === "school" && <TeacherAgent skillId={card.skill.id} state={state} />}
+        </>
+      ) : (
+        <Card><p className="text-muted">تعذّر تحميل القياس الآن. التسجيل ما زال متاحًا.</p></Card>
+      )}
     </section>
   );
 }

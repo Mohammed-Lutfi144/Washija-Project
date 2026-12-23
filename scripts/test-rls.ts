@@ -200,6 +200,26 @@ async function main() {
     check("no reassignment", (await as(uid, "update student_skills set student_id=$1", [s2.id])).code === "42501");
   }
   await expectWrite("reject backdating", record(ids.teacherA, { observed_on: "2001-01-01" }), "42501");
+
+  section = "skill totals";
+  const today = (await one<{ d: string }>("select (now() at time zone 'Asia/Riyadh')::date::text d")).d;
+  const totals = (uid: string | null, from = today, to = today) =>
+    as<Record<string, unknown>>(uid, "select * from skill_totals($1,$2,$3) order by environment", [skill, from, to]);
+  for (const uid of [ids.teacherA, ids.parent1]) {
+    const r = await totals(uid);
+    check("both parties read totals", JSON.stringify(r.rows.map(x => [x.environment, +(x.opportunities as string), +(x.independent as string), x.days])) ===
+      JSON.stringify([["home", 10, 3, 1], ["school", 20, 18, 1]]), r.error ?? "");
+    check("totals never expose notes or authors", !r.rows.some(x => "note" in x || "observer_id" in x || "context" in x));
+  }
+  check("period is respected", count(await totals(ids.teacherA, "2001-01-01", "2001-01-07")) === 0);
+  for (const role of ["teacherA2", "teacherB", "parent2", "parentB", "adminA", "superAdmin", "selfSignup"] as const) {
+    const r = await totals(ids[role]);
+    check(role + " gets no totals", !r.error && count(r) === 0, r.error ?? "");
+  }
+  check("anon cannot call totals", (await totals(null)).code === "42501");
+  await expectWrite("users cannot mark rows simulated", record(ids.teacherA, { simulated: true }), "42501");
+
+  section = "skills";
   const zero = { opportunities: 0, independent: 0, prompted: 0, prompt_type: null };
   for (const status of ["no_opportunity","unobserved"]) {
     await expectWrite(status, record(ids.teacherA, { ...zero, status }));
@@ -212,6 +232,83 @@ async function main() {
     { status: "invalid" }, { context: " \t" }, { note: "ن".repeat(501) },
   ]) await expectWrite("invalid " + Object.keys(invalid).join("/"), record(ids.teacherA, invalid), "23514");
 
+  section = "agent plans";
+  const evidence = "{}";
+  const newRun = async (key: string, answer: string | null = null) => (await one<{ id: string }>(
+    `insert into agent_runs(student_skill_id, created_by, input_key, source, status, evidence, question, answer, answered_by, answered_at)
+     values ($1,$2,$3,'mock',$4,$5,'كيف يكون المكان أثناء اللعب؟',$6::text,case when $6::text is null then null else $7::uuid end,case when $6::text is null then null else now() end) returning id`,
+    [skill, ids.teacherA, key, answer ? "answered" : "question", evidence, answer, ids.parent1])).id;
+  const newPlan = async (run: string) => (await one<{ id: string }>(
+    `insert into intervention_plans(student_skill_id, run_id, environment, change, hypothesis, action, baseline)
+     values ($1,$2,'home','help_card','قد يساعد وضع البطاقة قريبًا','ضعوا بطاقة المساعدة قرب اللعبة','{}') returning id`, [skill, run])).id;
+  const decide = (uid: string | null, plan: string, decision: string, version = 1) =>
+    as<{ s: string }>(uid, "select decide_plan($1,$2,$3) s", [plan, version, decision]);
+  const state = async (plan: string) => (await one<{ status: string }>("select status from intervention_plans where id=$1", [plan])).status;
+  const run = await newRun("k1");
+  await assert.rejects(newRun("k1"), { code: "23505" });
+  await assert.rejects(newRun("k2"), { code: "23505" });
+  check("no duplicate run or second open question", true);
+  const ask = (uid: string | null) => as(uid, "select * from skill_question($1)", [skill]);
+  check("parent sees the question", count(await ask(ids.parent1)) === 1);
+  check("teacher sees the run", count(await as(ids.teacherA, "select id from agent_runs")) === 1);
+  for (const uid of [ids.parent2, ids.parentB, ids.teacherA2, ids.adminA, ids.superAdmin]) {
+    check("others get no question", count(await ask(uid)) === 0);
+    check("others see no runs", count(await as(uid, "select id from agent_runs")) === 0);
+    check("others cannot answer", (await as(uid, "select answer_skill_question($1,'quiet')", [run])).code === "42501");
+  }
+  check("parent cannot read run evidence", count(await as(ids.parent1, "select id from agent_runs")) === 0);
+  check("teacher cannot answer for the family", (await as(ids.teacherA, "select answer_skill_question($1,'quiet')", [run])).code === "42501");
+  check("invalid answer rejected", (await as(ids.parent1, "select answer_skill_question($1,'x')", [run])).code === "23514");
+  check("family answers", !(await as(ids.parent1, "select answer_skill_question($1,'quiet')", [run])).error);
+  check("same answer replays", !(await as(ids.parent1, "select answer_skill_question($1,'quiet')", [run])).error);
+  check("answer cannot change", (await as(ids.parent1, "select answer_skill_question($1,'tv_on')", [run])).code === "P0001");
+
+  const plan = await newPlan(run);
+  await assert.rejects(newPlan(run), { code: "23505" });
+  const sees = async (uid: string) => count(await as(uid, "select id from intervention_plans where id=$1", [plan]));
+  check("draft visible to teacher only", (await sees(ids.teacherA)) === 1 && (await sees(ids.parent1)) === 0);
+  check("family cannot accept a draft", (await decide(ids.parent1, plan, "accept")).code === "42501");
+  check("teacher cannot skip to start", (await decide(ids.teacherA, plan, "start")).code === "P0001");
+  for (const uid of [ids.teacherA2, ids.teacherB, ids.parent2, ids.adminA, ids.superAdmin]) {
+    check("unrelated account cannot decide", (await decide(uid, plan, "approve")).code === "42501");
+  }
+  check("anon cannot decide", (await decide(null, plan, "approve")).code === "42501");
+  for (const uid of [ids.teacherA, ids.parent1]) {
+    check("no direct status write", (await as(uid, "update intervention_plans set status='active'")).code === "42501");
+  }
+  await assert.rejects(db.query("update intervention_plans set status='active', started_on=now(), review_date=now() where id=$1", [plan]), { code: "23514" });
+  check("server key cannot activate without approvals", true);
+  check("teacher approves", (await decide(ids.teacherA, plan, "approve")).rows[0]?.s === "teacher_approved");
+  check("approval replays", (await decide(ids.teacherA, plan, "approve")).rows[0]?.s === "teacher_approved");
+  check("family now sees it", (await sees(ids.parent1)) === 1 && (await sees(ids.parent2)) === 0);
+  check("teacher alone cannot start", (await decide(ids.teacherA, plan, "start")).code === "P0001");
+  check("teacher cannot accept for family", (await decide(ids.teacherA, plan, "accept")).code === "P0001");
+  check("family accepts", (await decide(ids.parent1, plan, "accept")).rows[0]?.s === "family_accepted");
+  check("family cannot start", (await decide(ids.parent1, plan, "start")).code === "P0001");
+  const revise = (uid: string, version: number) =>
+    as(uid, "select revise_plan($1,$2,'قد يساعد تكرار اللعبة نفسها','استخدموا لعبة المدرسة نفسها في البيت')", [plan, version]);
+  check("family cannot edit", (await revise(ids.parent1, 1)).code === "42501");
+  check("edit returns to draft", !(await revise(ids.teacherA, 1)).error && (await state(plan)) === "draft" && (await sees(ids.parent1)) === 0);
+  check("old version cannot be approved", (await decide(ids.teacherA, plan, "approve", 1)).code === "P0001");
+  await decide(ids.teacherA, plan, "approve", 2);
+  check("family requests changes", (await decide(ids.parent1, plan, "revise", 2)).rows[0]?.s === "revision_requested");
+  check("changes requested blocks start", (await decide(ids.teacherA, plan, "start", 2)).code === "P0001");
+  await revise(ids.teacherA, 2);
+  await decide(ids.teacherA, plan, "approve", 3);
+  await decide(ids.parent1, plan, "accept", 3);
+  check("starts after both approvals", (await decide(ids.teacherA, plan, "start", 3)).rows[0]?.s === "active");
+  const dates = await one<{ n: number }>("select review_date - started_on n from intervention_plans where id=$1", [plan]);
+  check("review date is set", dates.n === 7);
+  check("active plan cannot be edited", (await revise(ids.teacherA, 3)).code === "P0001");
+  await assert.rejects(newRun("k3", "quiet").then(newPlan), { code: "23505" });
+  check("one open plan per skill", true);
+  await db.query("update intervention_plans set status='completed', outcome='{}', completed_at=now() where id=$1", [plan]);
+  const nextPlan = await newPlan((await one<{ id: string }>("select id from agent_runs where input_key='k3'")).id);
+  await decide(ids.teacherA, nextPlan, "approve");
+  check("family rejects", (await decide(ids.parent1, nextPlan, "reject")).rows[0]?.s === "rejected");
+  check("rejected plan cannot start", (await decide(ids.teacherA, nextPlan, "start")).code === "P0001");
+
+  section = "skills";
   await db.query("update student_skills set is_active=false where id=$1", [skill]);
   await expectWrite("inactive skill", record(ids.teacherA), "42501");
   await visible(ids.teacherA, 1, 4, "deactivation preserves history");
