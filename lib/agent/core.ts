@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { ObservationEnvironment } from "../contracts/agent";
+import { isServiceFailure } from "../ai/fallback-model";
 import type { Measure } from "../skills/metrics";
 import { catalogSkill, skillWhen, type SkillText } from "../skills/catalog";
 import { evaluate, type Outcome } from "../skills/outcome";
@@ -146,12 +147,12 @@ async function askModel<T>(rec: Recorder, model: Model | null, request: ModelReq
       const status = statusOf(error);
       const outcome = (error as Error)?.name === "TimeoutError" ? "timeout" : status === 429 ? "quota" : "error";
       rec.add("ask_model", { outcome, attempt }, ms, false);
-      if (backup && (!status || status === 429 || status >= 500) && !extra) {
+      if (backup && isServiceFailure(error) && !extra) {
         extra = 1;
         clearTimeout(timer);
         if (status) await new Promise(r => setTimeout(r, BUSY_WAIT_MS));
       }
-      backup = !!model.hasBackup && (!status || status === 429 || status >= 500);
+      backup = !!model.hasBackup && isServiceFailure(error);
       if (!backup && status && status < 500) break;
     } finally {
       clearTimeout(timer);

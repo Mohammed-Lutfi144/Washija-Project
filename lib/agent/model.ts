@@ -1,5 +1,6 @@
 import { GoogleGenAI, ThinkingLevel } from "@google/genai";
 import { z } from "zod";
+import { fallbackModel } from "../ai/fallback-model";
 import { forGemini } from "../ai/gemini";
 import type { Answer, Change } from "./rules";
 import { fallbackPlan, fallbackQuestion, type Bi } from "./rules";
@@ -16,7 +17,7 @@ export const roughTokens = (text: string) => Math.ceil(text.length / 3);
 /** قناة Gemini: مخرج منظم واحد، وأقل تفكير، ولا إعادة داخلية (النواة تدير المهلة والإعادة). */
 /** askModel: نموذج أخف اختياري لصياغة السؤال وحدها (GEMINI_MODEL_ASK). */
 /** backupModel: عند 503 أو نفاد حصة الأول. لكل نموذج حصة وسعة مستقلتان، فالإعادة على النموذج نفسه قليلة الجدوى. */
-export function geminiModel(apiKey: string, planModel: string, askModel = process.env.GEMINI_MODEL_ASK || planModel, backupModel = process.env.GEMINI_MODEL_BACKUP || "gemini-3.5-flash-lite"): Model {
+export function geminiModel(apiKey: string, planModel: string, askModel = process.env.GEMINI_MODEL_ASK || planModel, backupModel = fallbackModel()): Model {
   const ai = new GoogleGenAI({ apiKey, httpOptions: { retryOptions: { attempts: 1 } } });
   return { source: "gemini", hasBackup: true, call: async (request, abortSignal) => {
     const model = request.backup ? backupModel : request.hint.kind === "ask" ? askModel : planModel;

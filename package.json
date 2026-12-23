@@ -13,6 +13,7 @@
     "demo:reset": "node --conditions=react-server --env-file=.env.local --import tsx scripts/skill-demo.ts --baseline",
     "test:agent:e2e": "node --env-file=.env.local --import tsx scripts/test-skill-journey.mjs",
     "eval:agent": "node --conditions=react-server --env-file-if-exists=.env.local --import tsx evals/skill-agent/run.ts",
+    "test:ai:fallback": "tsx --conditions=react-server scripts/test-gemini-fallback.ts",
     "check:contrast": "node scripts/check-contrast.mjs",
     "knowledge:load": "tsx --env-file=.env.local scripts/load-knowledge.ts",
     "test:knowledge": "tsx scripts/test-knowledge.ts",

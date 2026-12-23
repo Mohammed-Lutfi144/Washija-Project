@@ -1,5 +1,5 @@
 // npm run eval:agent            محاكاة فقط
-// npm run eval:agent -- --real  كل السيناريوهات بمفتاح GEMINI_API_KEY_DEV (أو GEMINI_API_KEY عند غيابه) وضمن REAL_GEMINI_BUDGET.
+// npm run eval:agent -- --real  كل السيناريوهات بمفتاح GEMINI_API_KEY_DEV وحده (لا مفتاح الموقع) وضمن REAL_GEMINI_BUDGET.
 //   ما يُصطنع فيه خلل النموذج (misbehave) يبقى مصطنعًا ويُوسم scripted، وما تحسمه القواعد يُوسم rules.
 import { appendFileSync, writeFileSync } from "node:fs";
 import { runAgent, type Memory } from "../../lib/agent/core";
@@ -8,10 +8,9 @@ import { budgetedModel, limit, spent } from "../../lib/agent/budget";
 import { scenarios, type Scenario } from "./scenarios";
 
 const real = process.argv.includes("--real");
-if (real) process.env.GEMINI_API_KEY_DEV ||= process.env.GEMINI_API_KEY;
 const realModel = real ? budgetedModel() : null;
 if (real && !realModel) {
-  console.error("GEMINI_API_KEY_DEV (or GEMINI_API_KEY) and GEMINI_MODEL are required for --real. No call was made.");
+  console.error("GEMINI_API_KEY_DEV and GEMINI_MODEL are required for --real. No call was made.");
   process.exit(1);
 }
 

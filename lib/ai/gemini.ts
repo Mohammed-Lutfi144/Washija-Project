@@ -1,6 +1,7 @@
 import "server-only";
 import { GoogleGenAI, ThinkingLevel } from "@google/genai";
 import { z } from "zod";
+import { fallbackModel, isServiceFailure } from "./fallback-model";
 
 /** خطأ معروف يلتقطه المستدعي ليستخدم البديل (التقرير الاحتياطي مثلًا). */
 export class AIError extends Error {
@@ -48,7 +49,8 @@ function logFailure(task: string, attempt: number, kind: string, err: unknown) {
 
 /**
  * يستدعي Gemini بمخرج JSON مقيد بمخطط Zod، ويتحقق منه.
- * عند الفشل (خطأ API أو مهلة أو مخرج غير صالح) يعيد المحاولة مرة واحدة مع رسالة الخطأ،
+ * عند الفشل يعيد المحاولة مرة واحدة: على النموذج الاحتياطي إن كان السبب حصة أو ازدحامًا أو مهلة،
+ * وعلى النموذج نفسه مع رسالة الخطأ إن كان المخرج غير صالح،
  * ثم يرمي AIError ليلجأ المستدعي إلى البديل.
  */
 export async function callJSON<T>(
@@ -59,7 +61,7 @@ export async function callJSON<T>(
   opts: { temperature?: number; thinkingLevel?: ThinkingLevel; timeoutMs?: number } = {},
 ): Promise<T> {
   const ai = getClient();
-  const model = process.env.GEMINI_MODEL!;
+  let model = process.env.GEMINI_MODEL!;
   const responseJsonSchema = forGemini(z.toJSONSchema(schema, { target: "draft-7", io: "output" }));
 
   let feedback = "";
@@ -98,6 +100,7 @@ export async function callJSON<T>(
     } catch (err) {
       lastKind = controller.signal.aborted ? "timeout" : "api";
       logFailure(task, attempt, lastKind, err);
+      if (isServiceFailure(err)) model = fallbackModel();
     } finally {
       clearTimeout(timer);
     }
@@ -108,8 +111,8 @@ export async function callJSON<T>(
 export type ChatTurn = { role: "user" | "model"; text: string };
 
 /**
- * بث نصي من Gemini (للمساعد). يرمي AIError إن فشل قبل وصول أي جزء؛
- * إن انقطع بعد بدء البث يتوقف بهدوء ويُبقي ما وصل.
+ * بث نصي من Gemini (للمساعد). إن فشل النموذج الأول قبل وصول أي جزء (حصة أو ازدحام أو مهلة) يعيد مرة على الاحتياطي،
+ * ثم يرمي AIError. إن انقطع بعد بدء البث يتوقف بهدوء ويُبقي ما وصل.
  */
 export async function* streamText(
   task: string,
@@ -118,35 +121,41 @@ export async function* streamText(
   opts: { temperature?: number; thinkingLevel?: ThinkingLevel } = {},
 ): AsyncGenerator<string> {
   const ai = getClient();
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
-  let started = false;
-  try {
-    const stream = await ai.models.generateContentStream({
-      model: process.env.GEMINI_MODEL!,
-      contents: turns.map((t) => ({ role: t.role, parts: [{ text: t.text }] })),
-      config: {
-        systemInstruction: system,
-        temperature: opts.temperature ?? 0.4,
-        thinkingConfig: { thinkingLevel: opts.thinkingLevel ?? ThinkingLevel.LOW },
-        abortSignal: controller.signal,
-      },
-    });
-    for await (const chunk of stream) {
-      const text = chunk.text;
-      if (text) {
-        if (!started) clearTimeout(timer); // المهلة لأول جزء فقط؛ بعدها نترك البث يكتمل
-        started = true;
-        yield text;
+  let model = process.env.GEMINI_MODEL!;
+  for (let attempt = 1; ; attempt++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+    let started = false;
+    try {
+      const stream = await ai.models.generateContentStream({
+        model,
+        contents: turns.map((t) => ({ role: t.role, parts: [{ text: t.text }] })),
+        config: {
+          systemInstruction: system,
+          temperature: opts.temperature ?? 0.4,
+          thinkingConfig: { thinkingLevel: opts.thinkingLevel ?? ThinkingLevel.LOW },
+          abortSignal: controller.signal,
+        },
+      });
+      for await (const chunk of stream) {
+        const text = chunk.text;
+        if (text) {
+          if (!started) clearTimeout(timer); // المهلة لأول جزء فقط؛ بعدها نترك البث يكتمل
+          started = true;
+          yield text;
+        }
       }
+      if (!started) throw new AIError(`${task} returned empty`, "invalid_output");
+      return;
+    } catch (err) {
+      if (err instanceof AIError) throw err;
+      const kind = controller.signal.aborted ? "timeout" : "api";
+      logFailure(task, attempt, kind, err);
+      if (started) return;
+      if (attempt > 1 || !isServiceFailure(err)) throw new AIError(`${task} stream failed`, kind);
+      model = fallbackModel();
+    } finally {
+      clearTimeout(timer);
     }
-    if (!started) throw new AIError(`${task} returned empty`, "invalid_output");
-  } catch (err) {
-    if (err instanceof AIError) throw err;
-    const kind = controller.signal.aborted ? "timeout" : "api";
-    logFailure(task, 1, kind, err);
-    if (!started) throw new AIError(`${task} stream failed`, kind);
-  } finally {
-    clearTimeout(timer);
   }
 }
