@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* نص الغلاف الثابت باللغتين: يظهر ما يطابق lang على <html> */
+html:not([lang="en"]) .only-en, html[lang="en"] .only-ar { display: none; }
+
 /* ظهور خطوات الوكيل واحدة تلو الأخرى */
 @keyframes step-in { from { opacity: 0; transform: translateY(6px); } }
 @media (prefers-reduced-motion: no-preference) {

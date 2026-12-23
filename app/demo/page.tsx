@@ -13,7 +13,10 @@ import { skillAgentEnabled } from "@/lib/agent/enabled";
 import { dict } from "@/lib/i18n";
 import { getLang } from "@/lib/i18n/server";
 
-export const metadata: Metadata = { title: "Skill Generalization Agent — وَشيجة", robots: { index: false } };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = dict(await getLang());
+  return { title: `${t.demo.title} — ${t.appName}`, robots: { index: false } };
+}
 
 /** إجراء الدخول وإعادة العرض. */
 export const maxDuration = 60;

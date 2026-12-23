@@ -10,7 +10,10 @@ import { dict, nameIn } from "@/lib/i18n";
 import { getLang } from "@/lib/i18n/server";
 import { createClient } from "@/lib/supabase/server";
 
-export const metadata: Metadata = { title: "مهارة نتابعها معًا · Skill — وَشيجة" };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = dict(await getLang());
+  return { title: `${t.family.title} — ${t.appName}` };
+}
 /** الوكيل يكمل بعد الرد داخل after(). */
 export const maxDuration = 60;
 

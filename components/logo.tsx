@@ -24,7 +24,7 @@ export function Logo({
   return (
     <Image
       src={src}
-      alt="وَشيجة"
+      alt="وَشيجة · Washijah"
       height={height}
       width={Math.round((height * src.width) / src.height)}
       priority={priority}

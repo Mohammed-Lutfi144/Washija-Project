@@ -7,7 +7,7 @@ import { assignSkill, type AssignResult } from "@/app/actions/skill-assign";
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
 import { Input, Textarea } from "@/components/ui/input";
-import { dict, type Lang } from "@/lib/i18n";
+import { dict, placeIn, type Lang } from "@/lib/i18n";
 import { CATALOG, catalogSkill, DEFAULT_GOAL, GOALS } from "@/lib/skills/catalog";
 import { cn } from "@/lib/utils";
 
@@ -22,8 +22,8 @@ export function SkillForm({ studentId, current, lang }: { studentId: string; cur
   const [name, setName] = useState(customNow ? current.name : "");
   const [definition, setDefinition] = useState(customNow ? current.definition : "");
   const [goal, setGoal] = useState(current?.goal_percent ?? DEFAULT_GOAL);
-  const [schoolPlace, setSchoolPlace] = useState(current?.school_place ?? "");
-  const [homePlace, setHomePlace] = useState(current?.home_place ?? "");
+  const [schoolPlace, setSchoolPlace] = useState(placeIn(current?.school_place ?? null, "schoolHints", lang) ?? "");
+  const [homePlace, setHomePlace] = useState(placeIn(current?.home_place ?? null, "homeHints", lang) ?? "");
   const t = dict(lang), c = t.choose;
   const custom = picked === "custom";
   const sameText = customNow && custom && name.trim() === current.name && definition.trim() === current.definition;

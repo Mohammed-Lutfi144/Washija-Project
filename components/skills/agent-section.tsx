@@ -7,7 +7,7 @@ import { versionOf, type FamilyQuestion } from "@/lib/agent/pulse";
 import { type PlanRow, type RunRow, type SkillState } from "@/lib/agent/service";
 import type { HandReason } from "@/lib/agent/core";
 import type { Answer } from "@/lib/agent/rules";
-import { dict, formatDay, type Dict, type Lang } from "@/lib/i18n";
+import { dict, formatDay, referenceIn, type Dict, type Lang } from "@/lib/i18n";
 
 export const slimRun = ({ id, trigger, due, status, source, steps, metrics, created_at }: RunRow): SlimRun => ({ id, trigger, due, status, source, steps, metrics, created_at });
 
@@ -46,7 +46,7 @@ export function PlanReview({ plan, run, skillId, lang }: { plan: PlanRow; run: R
         <div className="text-sm text-muted">
           <p>{t.plan.references}:</p>
           {/* العنوان الرئيسي للمرجع دون قائمة أقسامه */}
-          <ul className="mt-1 space-y-1">{[...new Set(plan.knowledge.map(k => k.title.split(" — ")[0]))].map(title => <li key={title} dir="auto">{title}</li>)}</ul>
+          <ul className="mt-1 space-y-1">{[...new Set(plan.knowledge.map(k => k.title.split(" — ")[0]))].map(title => <li key={title} dir="auto">{referenceIn(title, lang)}</li>)}</ul>
         </div>
       )}
       {plan.status === "revision_requested" && <p className="rounded-xl bg-warning-soft p-3 text-warning-ink">{t.plan.requested(plan.decision_note)}</p>}

@@ -56,7 +56,7 @@ export const en: typeof ar = {
   run: {
     title: "Agent steps", live: "Working now", trigger: "Trigger", decision: "Decision", empty: "The agent has not run for this skill yet.", history: "Earlier runs",
     triggers: { observation: "New observation", teacher_request: "Teacher's request", family_answer: "Family's answer", no_reply: "Family did not reply", plan_rejected: "Suggestion rejected", review_due: "Review date reached", trial_ended: "Trial time ended", scheduled: "Scheduled check" },
-    statuses: { running: "Running", question: "Waiting for the family", answered: "Family answered", drafted: "Waiting for approval", no_action: "No action", handed: "Handed to the teacher", reviewed: "Review done", closed: "Closed", failed: "Stopped" },
+    statuses: { running: "Running", question: "Waiting for the family", answered: "Family answered", drafted: "Suggestion ready", no_action: "No action", handed: "Handed to the teacher", reviewed: "Review done", closed: "Closed", failed: "Stopped" },
     sources: { gemini: "Gemini", mock: "Simulated model", fallback: "Rule-based fallback", rules: "Rules" },
     tools: { read_totals: "Read measurements", load_memory: "Recall memory", calculate_gap: "Calculate the gap", scan_note: "Scan notes", search_knowledge: "Search knowledge", ask_model: "Consult the model", check_output: "Check the suggested text", compare_trial: "Compare the trial", decide: "Decide" },
     total: (ms, calls) => `${(ms / 1000).toFixed(1)} s · ${s(calls, "model call")}`,
@@ -104,7 +104,7 @@ export const en: typeof ar = {
     none: "There is no skill to follow right now.", link: "A skill we follow together", linkQuestion: "The teacher has one question for you", linkPlan: "A plan is waiting for your approval", linkOpen: "Record an observation and follow progress", children: "Choose a child",
   },
   observe: {
-    last: d => `Your last observation · ${d}`, context: "Activity", contextHint: "Example: playing with blocks", note: "Private note for yourself (optional)", save: "Save observation", saving: "Saving…",
+    last: d => `Your last observation · ${d}`, context: "Activity", contextHint: "Example: blocks", note: "Private note for yourself (optional)", save: "Save observation", saving: "Saving…",
     prompt: "Type of prompt", notFailure: "This does not count as a failure.", homeTitle: "Was there a chance to use the skill today?", schoolTitle: "Today's observation",
     homeHint: "Add each moment as it happened. Never delay help in order to record.", invalid: "Enter whole numbers with at least one opportunity. Independent plus prompted cannot exceed opportunities.",
     summary: (o, i, p) => `Opportunities ${o} · independent ${i} · prompted ${p} · skill not used ${o - i - p}`, remove: (n, a) => `Remove moment ${n}: ${a}`,

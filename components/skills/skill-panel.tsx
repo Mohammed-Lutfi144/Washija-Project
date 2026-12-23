@@ -8,7 +8,7 @@ import { Card, CardTitle } from "@/components/ui/card";
 import type { FamilyQuestion } from "@/lib/agent/pulse";
 import { loadSkillState } from "@/lib/agent/service";
 import type { ObservationEnvironment } from "@/lib/contracts/agent";
-import { dict, formatDay, type Lang } from "@/lib/i18n";
+import { dict, formatDay, placeIn, type Lang } from "@/lib/i18n";
 import { skillText } from "@/lib/skills/catalog";
 import { loadSkillCard, type LastObservation } from "@/lib/skills/load-card";
 import { createClient } from "@/lib/supabase/server";
@@ -39,10 +39,7 @@ export async function SkillPanel({ studentId, observerId, environment, lang, dem
     home ? db.rpc("skill_question", { p_skill: skill.id }) : null,
   ]);
   const text = skillText(skill, lang);
-  const saved = home ? skill.home_place : skill.school_place, hints = home ? "homeHints" : "schoolHints";
-  // الأماكن المقترحة تُترجم، وما كتبته المعلمة يبقى كما هو
-  const known = [dict("ar"), dict("en")].map(d => d.choose[hints].indexOf(saved ?? "")).find(i => i >= 0);
-  const place = known === undefined ? saved : t.choose[hints][known];
+  const place = home ? placeIn(skill.home_place, "homeHints", lang) : placeIn(skill.school_place, "schoolHints", lang);
   const measured = state && (!state.completed || state.trial || state.current.totals.school.opportunities + state.current.totals.home.opportunities > 0);
   const record = (
     <Card className="space-y-4">

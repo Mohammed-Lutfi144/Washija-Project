@@ -24,7 +24,10 @@ import { createClient } from "@/lib/supabase/server";
 const DOT: Record<RunStatus, string> = {
   running: "bg-sky", question: "bg-lavender", answered: "bg-lavender", drafted: "bg-primary", no_action: "bg-border", handed: "bg-warning", reviewed: "bg-success", closed: "bg-border", failed: "bg-gentle-red",
 };
-export const metadata: Metadata = { title: "وكيل تعميم المهارات · Agent — وَشيجة" };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = dict(await getLang());
+  return { title: `${t.teacher.link} — ${t.appName}` };
+}
 export const maxDuration = 60;
 
 export default async function AgentBoard() {

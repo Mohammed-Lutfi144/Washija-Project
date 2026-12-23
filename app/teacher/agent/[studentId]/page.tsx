@@ -11,7 +11,10 @@ import { dict, nameIn } from "@/lib/i18n";
 import { getLang } from "@/lib/i18n/server";
 import { createClient } from "@/lib/supabase/server";
 
-export const metadata: Metadata = { title: "وكيل تعميم المهارات · Agent — وَشيجة" };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = dict(await getLang());
+  return { title: `${t.teacher.link} — ${t.appName}` };
+}
 /** الوكيل يكمل بعد الرد داخل after(). */
 export const maxDuration = 60;
 

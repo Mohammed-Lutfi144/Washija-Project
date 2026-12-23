@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { CalendarHeart, History, MessageCircleHeart, TrendingUp } from "lucide-react";
-import { useLocalized } from "@/components/lang";
+import { BothLangs, useLocalized } from "@/components/lang";
 import { dict, type Lang } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
@@ -20,8 +20,8 @@ export function ParentNav({ lang }: { lang: Lang }) {
 }
 
 /** شريط تنقل ولي الأمر: سفلي ثابت على الجوال، وأعلى المحتوى على الشاشات الأكبر. */
-export function ParentNavBar({ path, lang = "ar" }: { path: string; lang?: Lang }) {
-  const t = dict(lang).nav;
+export function ParentNavBar({ path, lang }: { path: string; lang?: Lang }) {
+  const t = dict(lang ?? "ar").nav; // بلا lang: الغلاف الثابت قبل معرفة اللغة
   return (
     <nav
       aria-label={t.label}
@@ -45,7 +45,7 @@ export function ParentNavBar({ path, lang = "ar" }: { path: string; lang?: Lang 
                 )}
               >
                 <it.icon className={cn("h-6 w-6 sm:h-5 sm:w-5", it.lavender && "text-lavender-ink", active && !it.lavender && "text-primary")} aria-hidden />
-                {t[it.key]}
+                {lang ? t[it.key] : <BothLangs text={d => d.nav[it.key]} />}
               </Link>
             </li>
           );

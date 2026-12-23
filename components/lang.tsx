@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Languages } from "lucide-react";
-import { dict, dirOf, LANG_COOKIE, LOCALIZED, type Lang } from "@/lib/i18n";
+import { dict, dirOf, LANG_COOKIE, LOCALIZED, type Dict, type Lang } from "@/lib/i18n";
 
 const read = (): Lang => (new RegExp(`(^|; )${LANG_COOKIE}=en`).test(document.cookie) ? "en" : "ar");
 function apply(path: string) {
@@ -18,6 +18,9 @@ export function LangSync() {
   useEffect(() => apply(path), [path]);
   return null;
 }
+
+/** للغلاف الثابت قبل معرفة اللغة. */
+export const BothLangs = ({ text }: { text: (t: Dict) => string }) => <><span className="only-ar">{text(dict("ar"))}</span><span className="only-en">{text(dict("en"))}</span></>;
 
 export function LangToggle({ lang }: { lang: Lang }) {
   const router = useRouter();
@@ -42,6 +45,7 @@ export function useLocalized(lang: Lang): Lang {
 export function SignOutLabel({ lang }: { lang: Lang }) {
   return dict(useLocalized(lang)).signOut;
 }
+export const SignOutFallback = () => <BothLangs text={t => t.signOut} />;
 export function LocalName({ name, en, lang }: { name: string; en: string; lang: Lang }) {
   return useLocalized(lang) === "en" ? en : name;
 }

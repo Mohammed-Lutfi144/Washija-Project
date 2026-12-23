@@ -6,7 +6,7 @@
 const Bar = ({ className = "" }: { className?: string }) => <div className={`animate-pulse rounded-xl bg-border/60 ${className}`} />;
 const Block = ({ className = "" }: { className?: string }) => <div className={`animate-pulse rounded-2xl bg-border/40 ${className}`} />;
 
-function Busy({ children, label = "جارٍ التحميل" }: { children: React.ReactNode; label?: string }) {
+function Busy({ children, label = "جارٍ التحميل · Loading" }: { children: React.ReactNode; label?: string }) {
   return (
     <div className="space-y-6" role="status" aria-busy="true" aria-label={label}>
       {children}

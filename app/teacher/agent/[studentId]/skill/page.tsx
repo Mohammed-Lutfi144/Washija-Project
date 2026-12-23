@@ -12,7 +12,10 @@ import { dict, nameIn } from "@/lib/i18n";
 import { getLang } from "@/lib/i18n/server";
 import { createClient } from "@/lib/supabase/server";
 
-export const metadata: Metadata = { title: "المهارة المستهدفة · Target skill — وَشيجة" };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = dict(await getLang());
+  return { title: `${t.choose.title} — ${t.appName}` };
+}
 
 export default async function ChooseSkillPage({ params }: PageProps<"/teacher/agent/[studentId]/skill">) {
   const [profile, lang, { studentId }] = await Promise.all([requireRole("teacher"), getLang(), params]);

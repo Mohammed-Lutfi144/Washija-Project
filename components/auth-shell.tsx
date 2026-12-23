@@ -16,7 +16,7 @@ export function AuthShell({
   return (
     <main className="flex flex-1 flex-col items-center">
       <div className="flex w-full justify-center bg-brand-pink pt-8 pb-16 sm:pt-10 sm:pb-20">
-        <Link href="/" aria-label="وَشيجة — الصفحة الرئيسية">
+        <Link href="/" aria-label="وَشيجة — الصفحة الرئيسية · Washijah home">
           <Logo variant="white" height={64} priority />
         </Link>
       </div>
