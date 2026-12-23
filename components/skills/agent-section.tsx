@@ -4,7 +4,6 @@ import { AgentPulse, RunTimeline, type SlimRun } from "@/components/skills/run-t
 import { Badge } from "@/components/ui/badge";
 import { Card, CardTitle } from "@/components/ui/card";
 import { versionOf, type FamilyQuestion } from "@/lib/agent/pulse";
-import { skillDemoMode } from "@/lib/agent/enabled";
 import { type PlanRow, type RunRow, type SkillState } from "@/lib/agent/service";
 import type { HandReason } from "@/lib/agent/core";
 import type { Answer } from "@/lib/agent/rules";
@@ -43,7 +42,13 @@ export function PlanReview({ plan, run, skillId, lang }: { plan: PlanRow; run: R
     <div className="space-y-4">
       {run && <Evidence run={run} t={t} lang={lang} />}
       <PlanBody plan={plan} lang={lang} />
-      {plan.knowledge.length > 0 && <p className="text-sm text-muted">{t.plan.references}: <span dir="auto">{plan.knowledge.map(k => k.title).join(" · ")}</span></p>}
+      {plan.knowledge.length > 0 && (
+        <div className="text-sm text-muted">
+          <p>{t.plan.references}:</p>
+          {/* العنوان الرئيسي للمرجع دون قائمة أقسامه */}
+          <ul className="mt-1 space-y-1">{[...new Set(plan.knowledge.map(k => k.title.split(" — ")[0]))].map(title => <li key={title} dir="auto">{title}</li>)}</ul>
+        </div>
+      )}
       {plan.status === "revision_requested" && <p className="rounded-xl bg-warning-soft p-3 text-warning-ink">{t.plan.requested(plan.decision_note)}</p>}
       {plan.status === "teacher_approved" && <p className="text-muted">{t.plan.waitingFamily}</p>}
       <TeacherPlanControls key={`${plan.id}:${plan.version}:${plan.status}`} skillId={skillId} plan={{ id: plan.id, version: plan.version }} status={plan.status} hypothesis={plan.hypothesis[lang]} action={plan.action[lang]} lang={lang} />
@@ -52,13 +57,12 @@ export function PlanReview({ plan, run, skillId, lang }: { plan: PlanRow; run: R
 }
 
 /** لوحة المعلمة: القرار الحالي، والموافقة، وخطوات الوكيل مباشرة. */
-export function TeacherAgent({ skillId, state, lang }: { skillId: string; state: SkillState; lang: Lang }) {
+export function TeacherAgent({ skillId, state, lang, demo }: { skillId: string; state: SkillState; lang: Lang; demo: boolean }) {
   const { plan, completed, runs, due } = state;
   const t = dict(lang);
   const latest = runs[0] ?? null;
   const question = plan ? undefined : runs.find(r => r.status === "question");
   const handed = latest?.status === "handed" && (!plan || latest.reason === "trial_ended") ? latest : null;
-  const demo = skillDemoMode();
   const running = latest?.status === "running";
   return (
     <>

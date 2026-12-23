@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
-import { agentAllowed, skillAgentEnabled } from "@/lib/agent/enabled";
+import { skillAgentEnabled } from "@/lib/agent/enabled";
 import { allow } from "@/lib/agent/limits";
 import { versionOf, type FamilyQuestion } from "@/lib/agent/pulse";
 import { loadPlans, loadRuns } from "@/lib/agent/service";
@@ -13,7 +13,6 @@ export async function GET(request: NextRequest) {
   if (!skillAgentEnabled()) return NextResponse.json({ error: "off" }, { status: 404, headers });
   const profile = await getProfile();
   if (!profile?.active) return NextResponse.json({ error: "unauthorized" }, { status: 401, headers });
-  if (!agentAllowed(profile)) return NextResponse.json({ error: "off" }, { status: 404, headers });
   const skill = request.nextUrl.searchParams.get("skill");
   if (!z.uuid().safeParse(skill).success) return NextResponse.json({ error: "invalid" }, { status: 400, headers });
   if (!allow(profile.id, "pulse")) return NextResponse.json({ error: "limited" }, { status: 429, headers });

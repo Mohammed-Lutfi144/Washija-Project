@@ -24,7 +24,7 @@ function LastSummary({ last, lang }: { last: LastObservation; lang: Lang }) {
 }
 
 /** المهارة كاملة للمعلمة (المدرسة) أو الأسرة (البيت): الوكيل، والقياس، والتسجيل. */
-export async function SkillPanel({ studentId, observerId, environment, lang }: { studentId: string; observerId: string; environment: ObservationEnvironment; lang: Lang }) {
+export async function SkillPanel({ studentId, observerId, environment, lang, demo = false }: { studentId: string; observerId: string; environment: ObservationEnvironment; lang: Lang; demo?: boolean }) {
   const db = await createClient();
   const t = dict(lang);
   const card = await loadSkillCard(db, studentId, observerId, environment);
@@ -59,7 +59,7 @@ export async function SkillPanel({ studentId, observerId, environment, lang }: {
   return (
     <div className="grid items-start gap-4 lg:grid-cols-2">
       <div className="min-w-0 space-y-4">{gap}{record}</div>
-      <div className="min-w-0 space-y-4"><TeacherAgent skillId={skill.id} state={state} lang={lang} /></div>
+      <div className="min-w-0 space-y-4"><TeacherAgent skillId={skill.id} state={state} lang={lang} demo={demo} /></div>
     </div>
   );
 }

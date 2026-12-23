@@ -5,7 +5,7 @@ import type { FamilyQuestion } from "@/lib/agent/pulse";
 import { ar } from "@/lib/i18n/ar";
 import { createClient } from "@/lib/supabase/server";
 
-/** بطاقة تفتح صفحات الوكيل من الصفحات العربية القائمة. يستدعيها من تحقق من ENABLE_SKILL_AGENT. */
+/** بطاقة تفتح صفحات الوكيل من الصفحات العربية القائمة. يستدعيها من تحقق من skillAgentEnabled. */
 export function SkillLink({ href, title = ar.teacher.link, hint = ar.teacher.linkHint, urgent = false }: { href: string; title?: string; hint?: string; urgent?: boolean }) {
   return (
     <Link href={href} className={`flex items-center gap-3 rounded-2xl border p-4 transition-colors hover:border-primary/40 ${urgent ? "border-primary/40 bg-primary-soft" : "border-border bg-surface"}`}>

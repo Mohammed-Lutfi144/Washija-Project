@@ -4,10 +4,11 @@ import assert from "node:assert/strict";
 import { close, errors, login, noOverflow, rows, userClient, BASE } from "./skill-ui-lib.mjs";
 
 const shots = process.argv[2];
-const form = page => page.getByTestId("observation-form");
+// داخل main: أثناء البث يحمل React نسخة مخفية خارجه للحظة
+const form = page => page.getByRole("main").getByTestId("observation-form");
 const saveButton = page => form(page).getByRole("button", { name: "حفظ الملاحظة" });
 const saved = async page => { await page.getByTestId("save-result").getByText("تم حفظ الملاحظة.").waitFor(); };
-const last = page => page.getByTestId("last-observation");
+const last = page => page.getByRole("main").getByTestId("last-observation");
 const shot = (page, name) => shots && page.screenshot({ path: `${shots}/${name}.png`, fullPage: true });
 
 async function teacherFlow(student) {
@@ -43,8 +44,8 @@ async function parentFlow() {
   await form(page).waitFor();
   const add = async (name, n) => { for (let i = 0; i < n; i++) await form(page).getByRole("button", { name, exact: true }).click(); };
   await add("استخدمها بنفسه", 3);
-  await add("استخدمها بعد تذكير", 5);
-  await add("لم يستخدم المهارة", 2);
+  await add("استخدمها بعد تلميح", 5);
+  await add("لم يستخدمها", 2);
   await form(page).locator("[name=context]").fill("اللعب بالمكعبات");
   await shot(page, "2.3-parent-form");
   await saveButton(page).click();

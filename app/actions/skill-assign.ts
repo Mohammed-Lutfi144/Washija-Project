@@ -3,7 +3,7 @@
 import { randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { agentAllowed, skillAgentEnabled } from "@/lib/agent/enabled";
+import { skillAgentEnabled } from "@/lib/agent/enabled";
 import { allow } from "@/lib/agent/limits";
 import { requireRole } from "@/lib/auth";
 import { catalogSkill } from "@/lib/skills/catalog";
@@ -24,7 +24,6 @@ export type AssignResult = { ok: true } | { ok: false; code: "off" | "limited" |
 export async function assignSkill(input: z.input<typeof Input>): Promise<AssignResult> {
   if (!skillAgentEnabled()) return { ok: false, code: "off" };
   const profile = await requireRole("teacher");
-  if (!agentAllowed(profile)) return { ok: false, code: "off" };
   if (!allow(profile.id, "action")) return { ok: false, code: "limited" };
   const parsed = Input.safeParse(input);
   if (!parsed.success) return { ok: false, code: "invalid" };

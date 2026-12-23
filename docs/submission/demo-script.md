@@ -23,8 +23,8 @@ With Gemini, the agent may choose another allowed change after "TV is on". If it
 
 ## Before a live demo
 
-1. Reset the data. For the Preview site: `node scripts/live-db.mjs demo-reset --ref=<project ref>`. It only touches the fictional agent demo school. For a local database: `npm run demo:reset`.
-2. Open `/demo` on the Preview site in two separate browsers, one for each role, and switch both to English.
+1. Reset the data. For the live site: `node scripts/live-db.mjs demo-reset --ref=<project ref>`. It only touches the fictional agent demo school. For a local database: `npm run demo:reset`.
+2. Open https://washijah.vercel.app/demo in two separate browsers, one for each role, and switch both to English.
 3. Do one full practice run, then reset again.
 4. Gemini runs on the free plan, with a small daily limit for each model. Keep practice runs few on the recording day, and check the source label before you record.
 

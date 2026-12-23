@@ -175,7 +175,7 @@ export function FamilyPlanControls({ skillId, plan, lang, active = false }: { sk
   );
 }
 
-/** تقديم الزمن: يظهر في وضع العرض فقط، والخادم يرفضه خارجه. */
+/** تقديم الزمن: يظهر لمدرسة العرض وحدها، والخادم يرفضه لغيرها. */
 export function DemoAdvance({ skillId, lang, kind }: { skillId: string; lang: Lang; kind: "trial" | "silence" }) {
   const { run, pending, notice } = useAction(lang);
   const t = dict(lang).teacher;
@@ -192,7 +192,7 @@ export function DemoAdvance({ skillId, lang, kind }: { skillId: string; lang: La
   );
 }
 
-/** يشغّل الفحص اليومي نفسه أمام الجمهور، محصورًا في طلاب المعلمة. وضع العرض فقط. */
+/** يشغّل الفحص اليومي نفسه أمام الجمهور، محصورًا في طلاب المعلمة. لمدرسة العرض وحدها. */
 export function DemoScan({ lang }: { lang: Lang }) {
   const [pending, start] = useTransition();
   const [text, setText] = useState<string | null>(null);

@@ -1,11 +1,13 @@
 import Link from "next/link";
 import {
+  ArrowLeft,
   BookOpenText,
   GraduationCap,
   HeartHandshake,
   MessageCircleHeart,
   PenLine,
   Sparkles,
+  Sprout,
   TrendingUp,
   Users,
 } from "lucide-react";
@@ -14,6 +16,9 @@ import { Logo } from "@/components/logo";
 import { buttonClasses } from "@/components/ui/button";
 import { Card, CardDescription, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { skillAgentEnabled } from "@/lib/agent/enabled";
+import { ar } from "@/lib/i18n/ar";
+import { en } from "@/lib/i18n/en";
 
 const steps = [
   {
@@ -91,6 +96,25 @@ export default function Home() {
 
               <DemoButtons className="mt-8" />
               <p className="mt-3 text-sm text-text">دخول تجريبي سريع بحسابات عرض وبيانات مستعارة، دون تسجيل.</p>
+
+              {skillAgentEnabled() && (
+                <Link
+                  href="/demo"
+                  className="group mt-6 flex items-center gap-4 rounded-2xl border border-transparent bg-surface p-4 shadow-sm transition-colors hover:border-primary/40 sm:max-w-lg"
+                >
+                  <span className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-success-soft text-success-ink">
+                    <Sprout className="h-6 w-6" aria-hidden />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-lg font-semibold text-primary-ink">{ar.demo.cta}</span>
+                    <span className="block text-sm text-muted">{ar.demo.tagline}</span>
+                    <span lang="en" dir="ltr" className="mt-1 block text-start text-sm font-medium text-primary rtl:text-end">
+                      {en.demo.cta}
+                    </span>
+                  </span>
+                  <ArrowLeft className="h-5 w-5 shrink-0 text-primary transition-transform group-hover:-translate-x-1" aria-hidden />
+                </Link>
+              )}
             </div>
           </div>
         </section>

@@ -1,17 +1,8 @@
 import "server-only";
 import { AGENT_DEMO } from "./demo-accounts";
 
-export function skillAgentEnabled() {
-  return process.env.ENABLE_SKILL_AGENT === "true";
-}
+/** الوكيل جزء من الموقع ومفعّل دون أي متغير. ENABLE_SKILL_AGENT=false يطفئه. */
+export const skillAgentEnabled = () => process.env.ENABLE_SKILL_AGENT !== "false";
 
-/** أدوات العرض لا تعمل في الإنتاج مهما كانت المتغيرات. */
-export const skillDemoMode = () => process.env.SKILL_DEMO_MODE === "true" && process.env.VERCEL_ENV !== "production";
-
-/**
- * نسخة العرض (Preview) تتصل بالقاعدة نفسها التي يستخدمها الموقع. لذلك لا يعمل الوكيل فيها
- * إلا لحسابات مدرسة العرض، ولا تصل أدوات العرض إلى طالب آخر حتى لو دخل صاحب حساب حقيقي.
- */
-export function agentAllowed(profile: { school_id: string | null }) {
-  return skillAgentEnabled() && (!skillDemoMode() || profile.school_id === AGENT_DEMO.school.id);
-}
+/** أدوات العرض (تقديم الزمن، وزر الفحص المجدول) لحسابات مدرسة العرض الخيالية وحدها، في كل البيئات. */
+export const demoTools = (profile: { school_id: string | null }) => skillAgentEnabled() && profile.school_id === AGENT_DEMO.school.id;

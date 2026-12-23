@@ -10,7 +10,7 @@ import { RunTimeline } from "@/components/skills/run-timeline";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardTitle } from "@/components/ui/card";
 import type { HandReason } from "@/lib/agent/core";
-import { agentAllowed, skillDemoMode } from "@/lib/agent/enabled";
+import { demoTools, skillAgentEnabled } from "@/lib/agent/enabled";
 import { dueTrigger, loadTeacherBoard, type RunStatus } from "@/lib/agent/service";
 import { requireRole } from "@/lib/auth";
 import { skillText } from "@/lib/skills/catalog";
@@ -27,7 +27,7 @@ export const maxDuration = 60;
 
 export default async function AgentBoard() {
   const [profile, lang] = await Promise.all([requireRole("teacher"), getLang()]);
-  if (!agentAllowed(profile)) notFound();
+  if (!skillAgentEnabled()) notFound();
   const t = dict(lang), today = todayISO();
   const board = await loadTeacherBoard(await createClient()).catch(() => null);
   if (!board) return <Card><p className="text-muted">{t.loadError}</p></Card>;
@@ -49,7 +49,7 @@ export default async function AgentBoard() {
         {stats.map(([label, n]) => <div key={label} className="flex flex-col-reverse justify-end rounded-2xl border border-border bg-surface p-3 sm:p-4"><dt className="text-xs text-muted sm:text-sm">{label}</dt><dd className="text-2xl font-bold tabular-nums">{n}</dd></div>)}
       </dl>
 
-      {skillDemoMode() && <div className="mt-4"><DemoScan lang={lang} /></div>}
+      {demoTools(profile) && <div className="mt-4"><DemoScan lang={lang} /></div>}
 
       <div className="mt-6 grid items-start gap-6 lg:grid-cols-2">
         <div className="min-w-0 space-y-6">

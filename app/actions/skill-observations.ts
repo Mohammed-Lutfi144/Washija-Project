@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { agentAllowed, skillAgentEnabled } from "@/lib/agent/enabled";
+import { skillAgentEnabled } from "@/lib/agent/enabled";
 import { allow } from "@/lib/agent/limits";
 import { triggerAgent } from "@/lib/agent/trigger";
 import { requireRole } from "@/lib/auth";
@@ -22,7 +22,6 @@ export async function saveSkillObservation(input: unknown) {
   if (!skillAgentEnabled()) return { ok: false, code: "off", message: "تسجيل المهارات غير متاح حاليًا." } as const;
   // Keep Next.js authentication redirects outside the database error handler.
   const profile = await requireRole(["teacher", "parent"]);
-  if (!agentAllowed(profile)) return { ok: false, code: "off", message: "تسجيل المهارات غير متاح حاليًا." } as const;
   if (!allow(profile.id, "action")) return { ok: false, code: "limited", message: "طلبات كثيرة خلال دقيقة." } as const;
   const environment = profile.role === "teacher" ? "school" : "home";
   if (!input || typeof input !== "object" || Array.isArray(input) || "environment" in input) return invalid;

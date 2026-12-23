@@ -1,4 +1,4 @@
-// شغّل التطبيق المحلي دون ENABLE_SKILL_AGENT=true، ثم:
+// شغّل التطبيق المحلي مع ENABLE_SKILL_AGENT=false، ثم:
 // node --env-file=.env.local scripts/test-skill-disabled.mjs
 import assert from "node:assert/strict";
 import { BASE, close, errors, login, rows } from "./skill-ui-lib.mjs";

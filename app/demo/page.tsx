@@ -18,8 +18,9 @@ async function Entry() {
   if (!skillAgentEnabled()) notFound();
   const t = dict(lang).demo;
   return (
-    <AuthShell title={t.title} subtitle={t.subtitle} footer={t.note}>
+    <AuthShell title={t.title} subtitle={t.tagline} footer={t.note}>
       <div className="mb-5 flex items-center justify-between gap-2"><Badge tone="warning">{dict(lang).fictional}</Badge><LangToggle lang={lang} /></div>
+      <p className="mb-6">{t.intro}</p>
       <form action={demoSignIn} className="flex flex-col gap-3">
         <input type="hidden" name="next" value="agent" />
         <SubmitButton name="role" value="teacher" size="lg" pendingText={t.entering}><GraduationCap className="h-5 w-5" aria-hidden />{t.teacher}</SubmitButton>

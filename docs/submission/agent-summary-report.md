@@ -1,6 +1,6 @@
 # Washijah: Skill Generalization Agent
 
-Summary report · Best Societal AI Agent category
+Summary report · Best Societal AI Agent category · Try it: https://washijah.vercel.app/demo
 
 ## The problem
 

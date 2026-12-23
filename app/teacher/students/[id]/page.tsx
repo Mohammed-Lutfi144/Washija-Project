@@ -1,5 +1,5 @@
 import { SkillLink } from "@/components/skills/skill-link";
-import { agentAllowed } from "@/lib/agent/enabled";
+import { skillAgentEnabled } from "@/lib/agent/enabled";
 import { getProfile } from "@/lib/auth";
 import { Suspense } from "react";
 import type { Metadata } from "next";
@@ -168,7 +168,7 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
 
       {alerts?.length ? <AlertList alerts={alerts} linkStudent={false} /> : null}
 
-      {profile && agentAllowed(profile) && (
+      {profile && skillAgentEnabled() && (
         <Suspense fallback={null}>
           <SkillLink href={`/teacher/agent/${id}`} />
         </Suspense>

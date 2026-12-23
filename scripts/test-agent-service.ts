@@ -9,12 +9,12 @@ import { assertSafeTarget } from "./safe-target.mjs";
 import { AGENT_DEMO } from "../lib/agent/demo-accounts";
 import { runScheduledScan } from "../lib/agent/scheduled";
 import { addDaysISO, todayISO } from "../lib/dates";
-import { agentAllowed, skillDemoMode } from "../lib/agent/enabled";
+import { demoTools, skillAgentEnabled } from "../lib/agent/enabled";
 import { dueTrigger, loadPlans, loadRuns, MAX_RUNS_PER_MINUTE, startRun } from "../lib/agent/service";
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 assertSafeTarget(url);
-for (const k of ["SKILL_DEMO_MODE", "SKILL_AGENT_MODEL", "GEMINI_API_KEY_DEV", "VERCEL"]) delete process.env[k];
+for (const k of ["SKILL_AGENT_MODEL", "GEMINI_API_KEY_DEV", "VERCEL"]) delete process.env[k];
 execFileSync(process.execPath, ["--conditions=react-server", "--import", "tsx", "scripts/skill-demo.ts", "--exact"], { stdio: ["ignore", "ignore", "inherit"] });
 const options = { auth: { persistSession: false, autoRefreshToken: false } };
 const admin = createClient(url, process.env.SUPABASE_SERVICE_ROLE_KEY!, options);
@@ -103,13 +103,13 @@ async function main() {
   assert.deepEqual(await last(), ["scheduled", "trial_ended", "handed", "trial_ended"]);
   assert.equal((await runScheduledScan(admin, { onlyTeacher: teacher.actor.id })).due, 0);
 
-  // نسخة العرض على القاعدة نفسها: حساب من مدرسة أخرى لا يصل إلى الوكيل
-  process.env.ENABLE_SKILL_AGENT = "true";
-  assert.equal(agentAllowed({ school_id: "x" }), true);
-  process.env.SKILL_DEMO_MODE = "true";
-  assert.deepEqual([agentAllowed({ school_id: "x" }), agentAllowed({ school_id: null }), agentAllowed({ school_id: AGENT_DEMO.school.id })], [false, false, true]);
+  // مفعّل دون متغيرات، وأدوات العرض لمدرسة العرض وحدها حتى في الإنتاج
   process.env.VERCEL_ENV = "production";
-  assert.equal(skillDemoMode(), false); // أدوات العرض لا تعمل في الإنتاج
+  delete process.env.ENABLE_SKILL_AGENT;
+  assert.equal(skillAgentEnabled(), true);
+  assert.deepEqual([{ school_id: "x" }, { school_id: null }, { school_id: AGENT_DEMO.school.id }].map(demoTools), [false, false, true]);
+  process.env.ENABLE_SKILL_AGENT = "false";
+  assert.deepEqual([skillAgentEnabled(), demoTools({ school_id: AGENT_DEMO.school.id })], [false, false]);
   console.log("Agent service passed: fallback, idempotency, isolation, scheduled scan, recovery, rate limit");
 }
 main().then(() => process.exit(0), e => { console.error(e); process.exit(1); });

@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { agentAllowed, skillAgentEnabled, skillDemoMode } from "@/lib/agent/enabled";
+import { demoTools, skillAgentEnabled } from "@/lib/agent/enabled";
 import { allow } from "@/lib/agent/limits";
 import { ANSWER_KEYS } from "@/lib/agent/rules";
 import { runScheduledScan } from "@/lib/agent/scheduled";
@@ -20,7 +20,6 @@ const no = (code: Extract<AgentActionResult, { ok: false }>["code"]): AgentActio
 async function gate(role: Role | Role[]): Promise<Profile | AgentActionResult> {
   if (!skillAgentEnabled()) return no("off");
   const profile = await requireRole(role);
-  if (!agentAllowed(profile)) return no("off");
   return allow(profile.id, "action") ? profile : no("limited");
 }
 const blocked = (p: Profile | AgentActionResult): p is AgentActionResult => "ok" in p;
@@ -89,13 +88,13 @@ export async function reviseSkillPlan(input: z.input<typeof Revision>): Promise<
 }
 
 /**
- * وضع العرض فقط: يحرك الزمن ولا يشغّل الوكيل. الفحص المجدول هو الذي يجد ما حان موعده.
+ * لمدرسة العرض وحدها: يحرك الزمن ولا يشغّل الوكيل. الفحص المجدول هو الذي يجد ما حان موعده.
  * silence: سؤال مضى عليه أربعة أيام. improved/dropped: أسبوع متابعة اصطناعي موسوم simulated.
  */
 export async function advanceDemoTime(skillId: string, scenario: "improved" | "dropped" | "silence"): Promise<AgentActionResult> {
-  if (!skillDemoMode()) return no("off");
   const profile = await gate("teacher");
   if (blocked(profile)) return profile;
+  if (!demoTools(profile)) return no("off");
   if (!z.uuid().safeParse(skillId).success || !["improved", "dropped", "silence"].includes(scenario)) return no("invalid");
   try {
     const db = await createClient();
@@ -133,10 +132,11 @@ export async function advanceDemoTime(skillId: string, scenario: "improved" | "d
   }
 }
 
-/** وضع العرض فقط: الفحص اليومي نفسه، محصورًا في طلاب هذه المعلمة. */
+/** لمدرسة العرض وحدها: الفحص اليومي نفسه، محصورًا في طلاب هذه المعلمة. */
 export async function runDemoScan(): Promise<{ ok: true; checked: number; ran: number } | Extract<AgentActionResult, { ok: false }>> {
-  const profile = skillDemoMode() ? await gate("teacher") : no("off");
+  const profile = await gate("teacher");
   if (blocked(profile)) return profile as Extract<AgentActionResult, { ok: false }>;
+  if (!demoTools(profile)) return { ok: false, code: "off" };
   try {
     const { checked, ran } = await runScheduledScan(createAdminClient(), { onlyTeacher: profile.id, budgetMs: 55_000 });
     refresh();

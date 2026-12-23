@@ -98,13 +98,10 @@ const input = {
   opportunities: 10, independent: 9, prompted: 1, promptType: "verbal",
 };
 const rows = async () => (await db.query("select *, observed_on::text as day from skill_observations")).rows;
-for (const flag of [undefined, "false"]) {
-  if (flag) process.env.ENABLE_SKILL_AGENT = flag;
-  else delete process.env.ENABLE_SKILL_AGENT;
-  assert.equal((await save(input)).ok, false);
-  assert.equal(clients, 0);
-}
-process.env.ENABLE_SKILL_AGENT = "true";
+process.env.ENABLE_SKILL_AGENT = "false";
+assert.equal((await save(input)).ok, false);
+assert.equal(clients, 0);
+delete process.env.ENABLE_SKILL_AGENT; // مفعّل دون متغير
 actor = null;
 await assert.rejects(save(input), /redirect \/login/);
 actor = other;

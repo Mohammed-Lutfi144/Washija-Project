@@ -17,12 +17,12 @@ const s = (n: unknown, one: string, many = one + "s") => `${n} ${n === 1 ? one :
 function stepText(tool: StepTool, d: D): { input: string; result: string } {
   switch (tool) {
     case "read_totals": return { input: "This week's totals, no free text", result: d.error ? "Could not read" : `School ${d.school_n} opportunities, home ${d.home_n}` };
-    case "load_memory": return { input: "Past questions and trials", result: d.error ? "Could not read" : `${s(d.trials, "past trial")}, ${d.question === "answered" ? "answer on file" : d.question === "pending" ? "question open" : "no earlier question"}` };
+    case "load_memory": return { input: "Past questions and trials", result: d.error ? "Could not read" : `${d.trials ? s(d.trials, "past trial") : "No past trials"}, ${d.question === "answered" ? "answer on file" : d.question === "pending" ? "question open" : "no earlier question"}` };
     case "calculate_gap": return { input: `School ${pct(d.school)} · home ${pct(d.home)}`, result: d.points === null ? "No gap can be calculated" : `${d.points}-point gap${d.enough ? "" : ", not enough data"}` };
     case "scan_note": return { input: s(d.notes, "written note"), result: d.concern ? "Concern found: goes to the teacher" : d.withheld ? "Suspicious text kept from the model" : "No concern found" };
     case "search_knowledge": return { input: "Guidance for this skill", result: d.hits ? s(d.hits, "reference") : "No references" };
     case "ask_model": return { input: d.attempt ? `Attempt ${d.attempt}` : "Model", result: ({ ok: "Structured suggestion received", timeout: "Timed out", quota: "Quota used up", unavailable: "Unavailable, rules take over" } as Record<string, string>)[String(d.outcome)] ?? "Service error" };
-    case "check_output": return { input: "Safety rules and allowed changes", result: d.passed ? "Accepted" : "Rejected by the server" };
+    case "check_output": return { input: "Safety rules and allowed changes", result: d.passed ? "Accepted" : "Rejected, does not meet the rules" };
     case "compare_trial": return { input: "Before and after, each place separately", result: `${env[d.target as ObservationEnvironment]} ${d.target_before}% to ${d.target_after}%, other place ${d.other_before}% to ${d.other_after}%` };
     case "decide": return { input: "Everything above", result:
       d.kind === "ask" ? "Ask the family one question" : d.kind === "propose" ? `Suggest: ${changes[d.detail as Change]}` : d.kind === "wait" ? waits[d.detail as WaitReason]
@@ -35,7 +35,7 @@ export const en: typeof ar = {
   nav: { today: "Today", history: "Past reports", assistant: "Assistant", progress: "Progress", label: "Parent navigation" },
   fictional: "Fictional demo data", simulated: "Simulated data",
   env, changes, verdicts,
-  answers: { tv_on: "TV or devices are on", busy: "Many people or talking", quiet: "The place is quiet", unsure: "Not sure" },
+  answers: { tv_on: "TV or devices are on", busy: "Many people around or talking", quiet: "The place is quiet", unsure: "Not sure" },
   needs: { "توحد": "Autism", "تأخر نطق": "Speech delay", "متلازمة داون": "Down syndrome" },
   choose: {
     title: "Target skill", hint: "One skill the agent follows at school and at home.", link: "Edit skill and goal", assign: "Choose a skill", none: "No skill chosen for this student yet.",
@@ -45,7 +45,8 @@ export const en: typeof ar = {
     replaces: "The new skill starts with a new measurement, and any open question or draft is closed. Earlier observations are kept.", openPlan: "The family has a plan for this skill. Finish or stop it first. You can still change the goal and places.", save: "Save",
   },
   demo: {
-    title: "Skill Generalization Agent", subtitle: "A child asks for help alone at school but not at home. The agent notices the gap, asks the family, and suggests one change. Nothing starts until both sides approve.",
+    title: "Skill Generalization Agent", tagline: "Helps your child use at home what they've mastered at school", cta: "Try the Skill Agent",
+    intro: "A child asks for help on their own at school, but not at home. The agent notices the gap, asks the family, and suggests one change. Nothing starts until both sides approve.",
     teacher: "Enter as teacher", parent: "Enter as family", entering: "Signing in…", note: "All names and numbers here are fictional.",
   },
   status: { draft: "Waiting for the teacher", teacher_approved: "Waiting for the family", family_accepted: "Both sides approved", active: "Trial running", rejected: "Rejected", revision_requested: "Family asked for a change", completed: "Completed" },
@@ -54,7 +55,7 @@ export const en: typeof ar = {
     triggers: { observation: "New observation", teacher_request: "Teacher's request", family_answer: "Family's answer", no_reply: "Family did not reply", plan_rejected: "Suggestion rejected", review_due: "Review date reached", trial_ended: "Trial time ended", scheduled: "Scheduled check" },
     statuses: { running: "Running", question: "Waiting for the family", answered: "Family answered", drafted: "Waiting for approval", no_action: "No action", handed: "Handed to the teacher", reviewed: "Review done", closed: "Closed", failed: "Stopped" },
     sources: { gemini: "Gemini", mock: "Simulated model", fallback: "Rule-based fallback", rules: "Rules" },
-    tools: { read_totals: "Read measurements", load_memory: "Recall memory", calculate_gap: "Calculate the gap", scan_note: "Scan notes", search_knowledge: "Search knowledge", ask_model: "Consult the model", check_output: "Check the output", compare_trial: "Compare the trial", decide: "Decide" },
+    tools: { read_totals: "Read measurements", load_memory: "Recall memory", calculate_gap: "Calculate the gap", scan_note: "Scan notes", search_knowledge: "Search knowledge", ask_model: "Consult the model", check_output: "Check the suggested text", compare_trial: "Compare the trial", decide: "Decide" },
     total: (ms, calls) => `${(ms / 1000).toFixed(1)} s · ${s(calls, "model call")}`,
     ms: n => (n >= 1000 ? `${(n / 1000).toFixed(1)} s` : `${n} ms`), stepText,
   },
@@ -77,21 +78,21 @@ export const en: typeof ar = {
     },
   },
   plan: {
-    change: "One change", step: "What to do", hypothesis: "What we are testing", review: "Review", reviewAfter: n => `${n} days after the trial starts`, references: "References",
-    evidence: "Evidence", question: "Question to the family", answer: "Answer", noReply: "The family did not reply", familyNote: "Family's note",
+    change: "One change", step: "What to do", hypothesis: "What we are testing", review: "Review date", reviewAfter: n => `${n} days after the trial starts`, references: "References (in Arabic)",
+    evidence: "Measured", question: "Question to the family", answer: "Answer", noReply: "The family did not reply", familyNote: "Family's note",
     stop: "Stop the trial", confirmStop: "Confirm stop", approve: "Approve and send to family", reject: "Reject", edit: "Edit", start: "Start the trial", save: "Save changes", confirmReject: "Confirm rejection", reason: "Reason", rejectHint: "The agent reads the reason and looks for an alternative.",
     editHint: "Saving returns the plan to draft. Both sides must approve again.", requested: n => `The family asked: ${n ?? "no details"}. Edit the plan, then approve it again.`,
-    waitingFamily: "The plan is with the family. The trial cannot start before they agree.",
+    waitingFamily: "The plan has been sent to the family. The trial cannot start before they agree.",
   },
   teacher: {
     title: "What the agent did today", none: "The agent has not run today. It starts by itself when an observation is saved.", approvals: "Approval inbox", noApprovals: "Nothing is waiting for you.",
     attention: "Needs your attention", students: "Students and skills", open: "Open", runs: "Runs", questions: "Family questions", pending: "Waiting for you", runsList: "Today's runs", noStudents: "Add your students first.",
-    agent: "Skill generalization agent", waiting: "The question is with the family. The agent continues by itself after they answer.", analyze: "Run the agent now", reviewed: "I reviewed the note, continue", working: "The agent is working…",
+    agent: "Skill Generalization Agent", waiting: "The question has been sent to the family. The agent continues by itself after they answer.", analyze: "Run the agent now", reviewed: "I reviewed the note, continue", working: "The agent is working…",
     idle: "The agent runs by itself after every observation.", handed: hands, waits,
     demo: "Demo mode", scan: "Run the scheduled check", scanHint: "It runs by itself once a day, with no page open.", scanned: (n, ran) => `${s(n, "skill")} checked, the agent ran for ${ran}.`,
     due: { family_answer: "An answer is waiting", no_reply: "No reply from the family for three days", review_due: "Review date reached", trial_ended: "Trial time ended" }, dueNote: d => `${d}. The next scheduled check will handle it.`, silence: "Three days without a reply",
     advance: "Demo mode · move time ahead", improved: "Next week: home improves", dropped: "Next week: school drops",
-    link: "Skill generalization agent", linkHint: "Runs and approvals", record: "Record today's observation",
+    link: "Skill Generalization Agent", linkHint: "Runs and approvals", record: "Record today's observation",
   },
   family: {
     title: "A skill we follow together", hello: n => `Hello ${n}`, question: "One question for you", note: "Anything you want to add", noteHint: "The teacher and the agent will read it.", thanks: "Thank you. The teacher has your answer. The next step will appear here.",
@@ -106,7 +107,7 @@ export const en: typeof ar = {
     summary: (o, i, p) => `Opportunities ${o} · independent ${i} · prompted ${p} · skill not used ${o - i - p}`, remove: (n, a) => `Remove moment ${n}: ${a}`,
     statuses: { observed: "There were opportunities", no_opportunity: "No opportunity", unobserved: "Could not observe" },
     prompts: { verbal: "Verbal reminder", gesture: "Gesture from a person", model: "Showing an example", other: "Other" },
-    counts: { opportunities: "Opportunities", independent: "Independent", prompted: "Prompted" }, attempts: { independent: "Used it alone", prompted: "Used it after a reminder", none: "Did not use the skill" },
+    counts: { opportunities: "Opportunities", independent: "Independent", prompted: "Prompted" }, attempts: { independent: "Used it alone", prompted: "Used it after a prompt", none: "Did not use it" },
   },
   messages: {
     saved: "Observation saved.", off: "This feature is not available.", failed: "Could not save. Your input is kept, please try again.", stale: "This changed since you opened the page. Check the current version.",

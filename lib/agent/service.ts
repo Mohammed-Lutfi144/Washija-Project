@@ -8,7 +8,6 @@ import type { SkillText } from "@/lib/skills/catalog";
 import type { Outcome } from "@/lib/skills/outcome";
 import { budgetedModel } from "./budget";
 import { runAgent, type Memory, type Metrics, type RunSource, type Source, type Step, type Trigger } from "./core";
-import { skillDemoMode } from "./enabled";
 import { geminiModel, mockModel, type Model } from "./model";
 import { NO_REPLY_DAYS, type Answer, type Bi, type Change } from "./rules";
 
@@ -17,7 +16,7 @@ import { NO_REPLY_DAYS, type Answer, type Bi, type Change } from "./rules";
  * null يعني أن الوكيل يكمل بالقواعد الحتمية.
  */
 function currentModel(): Model | null {
-  if (skillDemoMode() && process.env.SKILL_AGENT_MODEL === "mock") return mockModel(Number(process.env.SKILL_AGENT_MOCK_MS) || 0);
+  if (!process.env.VERCEL && process.env.SKILL_AGENT_MODEL === "mock") return mockModel(Number(process.env.SKILL_AGENT_MOCK_MS) || 0);
   if (!process.env.VERCEL) return budgetedModel();
   const { GEMINI_API_KEY: key, GEMINI_MODEL: name } = process.env;
   return key && name ? geminiModel(key, name) : null;

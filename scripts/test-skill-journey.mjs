@@ -1,4 +1,4 @@
-// رحلة العرض كاملة على نسخة محلية بمقاس الهاتف. الخادم: SKILL_DEMO_MODE=true SKILL_AGENT_MODEL=mock SKILL_AGENT_MOCK_MS=1200
+// رحلة العرض كاملة على نسخة محلية بمقاس الهاتف. الخادم: SKILL_AGENT_MODEL=mock SKILL_AGENT_MOCK_MS=1200
 // npm run test:agent:e2e -- <ar|en> <main|reject|concern|silence> [--shots <مجلد>] [--video <ملف.mp4>] [--wide]
 // تعيد بيانات العرض المحلية إلى البداية أولًا. لا تعيد تحميل أي صفحة: التحديث المباشر جزء من الاختبار.
 import assert from "node:assert/strict";
