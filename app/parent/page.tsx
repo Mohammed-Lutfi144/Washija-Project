@@ -1,5 +1,6 @@
-import { ObservationCard } from "@/components/skills/observation-card";
+import { FamilySkillLink } from "@/components/skills/skill-link";
 import { skillAgentEnabled } from "@/lib/agent/enabled";
+import { Suspense } from "react";
 import { CalendarHeart } from "lucide-react";
 import { saveActivityResponse } from "@/app/actions/responses";
 import { MarkRead } from "@/components/mark-read";
@@ -60,7 +61,11 @@ export default async function ParentHome() {
         </p>
       </Card>
 
-      {skillAgentEnabled() && <ObservationCard environment="home" />}
+      {skillAgentEnabled() && (
+        <Suspense fallback={null}>
+          <FamilySkillLink studentId={child.id} />
+        </Suspense>
+      )}
 
       {report && latest ? (
         <>

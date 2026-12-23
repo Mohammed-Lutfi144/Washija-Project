@@ -3,6 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { skillAgentEnabled } from "@/lib/agent/enabled";
+import { allow } from "@/lib/agent/limits";
+import { triggerAgent } from "@/lib/agent/trigger";
 import { requireRole } from "@/lib/auth";
 import { SkillObservation } from "@/lib/contracts/agent";
 import { todayISO } from "@/lib/dates";
@@ -13,13 +15,14 @@ const submission = SkillObservation.safeExtend({
   requestId: z.uuid(),
 });
 
-const invalid = { ok: false, message: "تحقّق من الأعداد وسياق النشاط ونوع التلميح." } as const;
-const failed = { ok: false, message: "تعذّر حفظ الملاحظة. احتفظنا بالمدخلات، حاول مرة أخرى." } as const;
+const invalid = { ok: false, code: "invalid", message: "تحقّق من الأعداد وسياق النشاط ونوع التلميح." } as const;
+const failed = { ok: false, code: "failed", message: "تعذّر حفظ الملاحظة. احتفظنا بالمدخلات، حاول مرة أخرى." } as const;
 
 export async function saveSkillObservation(input: unknown) {
-  if (!skillAgentEnabled()) return { ok: false, message: "تسجيل المهارات غير متاح حاليًا." } as const;
+  if (!skillAgentEnabled()) return { ok: false, code: "off", message: "تسجيل المهارات غير متاح حاليًا." } as const;
   // Keep Next.js authentication redirects outside the database error handler.
   const profile = await requireRole(["teacher", "parent"]);
+  if (!allow(profile.id, "action")) return { ok: false, code: "limited", message: "طلبات كثيرة خلال دقيقة." } as const;
   const environment = profile.role === "teacher" ? "school" : "home";
   if (!input || typeof input !== "object" || Array.isArray(input) || "environment" in input) return invalid;
 
@@ -47,7 +50,7 @@ export async function saveSkillObservation(input: unknown) {
     const skill = await db.from("student_skills").select("student_id")
       .eq("id", value.studentSkillId).eq("is_active", true).maybeSingle<{ student_id: string }>();
     if (skill.error) return failed;
-    if (!skill.data) return { ok: false, message: "هذه المهارة غير متاحة للتسجيل." } as const;
+    if (!skill.data) return { ok: false, code: "off", message: "هذه المهارة غير متاحة للتسجيل." } as const;
     studentId = skill.data.student_id;
 
     const { error } = await db.from("skill_observations").insert({ ...row, observed_on: todayISO() });
@@ -60,13 +63,15 @@ export async function saveSkillObservation(input: unknown) {
       const saved = previous.data;
       if (previous.error || !saved) return failed;
       if (!Object.entries(row).every(([key, v]) => saved[key] === v)) {
-        return { ok: false, conflict: true, message: "حُفظ طلب سابق ببيانات مختلفة. راجع المدخلات قبل حفظ ملاحظة جديدة." } as const;
+        return { ok: false, conflict: true, code: "conflict", message: "حُفظ طلب سابق ببيانات مختلفة. راجع المدخلات قبل حفظ ملاحظة جديدة." } as const;
       }
     }
+    // الحدث نفسه: معرّف الطلب يمنع تشغيل الوكيل مرتين لملاحظة واحدة
+    await triggerAgent(db, profile, value.studentSkillId, "observation", value.requestId);
   } catch {
     return failed;
   }
 
-  revalidatePath(environment === "school" ? `/teacher/students/${studentId}` : "/parent");
-  return { ok: true, message: "تم حفظ الملاحظة." } as const;
+  revalidatePath(environment === "school" ? `/teacher/agent/${studentId}` : "/parent/skill");
+  return { ok: true, code: "saved", message: "تم حفظ الملاحظة." } as const;
 }

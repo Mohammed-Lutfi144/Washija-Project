@@ -49,3 +49,6 @@ next-env.d.ts
 *.keystore
 *.jks
 keystore.properties
+
+# local counter of real Gemini calls
+/.agent-budget.json
