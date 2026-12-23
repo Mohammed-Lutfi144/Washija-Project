@@ -78,7 +78,7 @@ Of the other 14 scenarios, 4 simulate a model fault on purpose and 10 are decide
 
 Before the redesign, one real question took 76.3 seconds and one real plan took 35.3 seconds.
 
-**What the first real runs taught us.** The main Gemini model was busy or out of free quota on every call, so none of its answers arrived. We added a lighter backup model, gemini-3.5-flash-lite, and it wrote every Gemini answer reported above. The final evaluation round followed three earlier rounds, in which Gemini's answer was used in 0, 8 and 9 of the 11 scenarios. In one journey the backup was slow too, and a step took 15 seconds. That is why each step now stops at about 10 seconds.
+**What the first real runs taught us.** The main Gemini model was busy or out of free quota on every call, so none of its answers arrived. We added a lighter backup model, gemini-3.5-flash-lite, and it wrote every Gemini answer reported above. The same rule now protects the daily report, the assistant and the pattern analysis on the live site, where it has been tested with simulated errors. The final evaluation round followed three earlier rounds, in which Gemini's answer was used in 0, 8 and 9 of the 11 scenarios. In one journey the backup was slow too, and a step took 15 seconds. That is why each step now stops at about 10 seconds.
 
 ## Known limits
 
