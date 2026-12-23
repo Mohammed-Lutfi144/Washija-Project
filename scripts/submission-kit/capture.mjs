@@ -3,8 +3,9 @@
 // يبدأ دائمًا بزر «ابدأ العرض من جديد»، فلا يمس إلا مدرسة العرض الخيالية.
 // التسجيل بلقطات CDP لا recordVideo: الأخير يسجل بحجم CSS (390×844) فيظهر النص ضبابيًا.
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -37,6 +38,7 @@ async function open(size) {
     d.style.cssText = `position:fixed;z-index:99999;pointer-events:none;left:${e.clientX - 22}px;top:${e.clientY - 22}px;width:44px;height:44px;border-radius:50%;background:rgba(46,35,48,.28);border:2px solid #fff;transition:opacity .5s .25s`;
     document.documentElement.append(d); requestAnimationFrame(() => { d.style.opacity = "0"; }); setTimeout(() => d.remove(), 900);
   }, true));
+  if (filmed) await context.addInitScript(() => addEventListener("focusin", e => { e.target.spellcheck = false; })); // بلا خط أحمر تحت الكتابة
   const page = await context.newPage();
   page.setDefaultTimeout(40_000);
   page.on("pageerror", e => errors.push(e.message));
@@ -87,7 +89,7 @@ async function tap(page, locator, after = 1700) {
   if (filmed && filming?.page === page) await sleep(after);
 }
 async function type(page, locator, text) {
-  if (!filmed) return locator.fill(text);
+  if (filming?.page !== page) return locator.fill(text);
   await glide(page, locator); await locator.click(); await sleep(350);
   await locator.pressSequentially(text, { delay: 95 }); await sleep(450);
 }
@@ -127,7 +129,10 @@ async function shot(page, folder, name, { focus, card, quick } = {}) {
   const n = seq[folder] = (seq[folder] ?? 0) + 1, id = `${String(n).padStart(2, "0")}-${name}`;
   if (!quick) await check(page, `${folder}/${id}`);
   if (focus) await focus.evaluate(e => scrollTo({ top: e.getBoundingClientRect().top + scrollY - 84, behavior: "instant" })); else await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
-  if (!quick) { await sleep(350); await settle(page); }
+  await page.mouse.move(0, 0);
+  // أثناء التشغيل: نُظهر الخطوات التي وصلت كاملة بدل التقاطها وهي تتلاشى
+  if (quick) await page.evaluate(() => document.getAnimations().filter(a => a.animationName === "step-in").forEach(a => a.finish()));
+  else { await sleep(350); await settle(page); }
   mkdirSync(join(out, folder), { recursive: true });
   await page.screenshot({ path: join(out, folder, id + ".png") });
   if (card) { mkdirSync(join(out, `${lang}-cards`), { recursive: true }); await card.screenshot({ path: join(out, `${lang}-cards`, name + ".png"), style: "header,nav{visibility:hidden!important}" }); }
@@ -136,14 +141,25 @@ const P1 = `${lang}-phone`, D1 = `${lang}-desktop`;
 async function finishFilm() {
   await sleep(700);
   await filming.cdp.send("Page.stopScreencast");
-  const end = Date.now(), t0 = frames[0].at, slash = f => f.replaceAll("\\", "/");
-  const list = frames.map((f, i) => `file '${slash(f.file)}'\nduration ${Math.max(0.001, ((frames[i + 1]?.at ?? end) - f.at) / 1000)}`).join("\n");
-  writeFileSync(join(dir, "list.txt"), `${list}\nfile '${slash(frames.at(-1).file)}'\n`);
+  const end = Date.now(), t0 = frames[0].at;
   const name = mode === "video" ? `${lang}-${view}-journey` : mode === "timeline" ? `${lang}-agent-timeline` : `${lang}-scheduled-check`;
   const v = VIEWS[main], w = v.viewport.width * v.deviceScaleFactor, h = v.viewport.height * v.deviceScaleFactor;
-  const src = ["-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", join(dir, "list.txt"), "-vf", `fps=30,scale=${w}:${h},format=yuv420p`, "-an"];
-  execFileSync("ffmpeg", [...src, "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-r", "30", "-movflags", "+faststart", join(out, name + ".mp4")]);
-  execFileSync("ffmpeg", [...src, "-c:v", "libvpx-vp9", "-crf", "24", "-b:v", "0", "-row-mt", "1", "-cpu-used", "4", join(out, name + ".webm")]);
+  // 30 إطارًا ثابتة: لكل لحظة آخر لقطة ظهرت قبلها، فيطابق الملف الزمن الحقيقي والتوقيتات
+  const encode = async (file, args) => {
+    const ff = spawn("ffmpeg", ["-y", "-loglevel", "error", "-f", "image2pipe", "-framerate", "30", "-c:v", "mjpeg", "-i", "-", "-vf", `scale=${w}:${h},format=yuv420p`, "-an", ...args, join(out, file)], { stdio: ["pipe", "ignore", "inherit"] });
+    const closed = once(ff, "close");
+    for (let k = 0, i = 0, at = -1, data; t0 + (k * 1000) / 30 < end; k++) {
+      while (i + 1 < frames.length && frames[i + 1].at <= t0 + (k * 1000) / 30) i++;
+      if (i !== at) data = readFileSync(frames[at = i].file);
+      if (!ff.stdin.write(data)) await once(ff.stdin, "drain");
+    }
+    ff.stdin.end();
+    assert.equal((await closed)[0], 0, "ffmpeg " + file);
+  };
+  await Promise.all([
+    encode(name + ".mp4", ["-c:v", "libx264", "-preset", "medium", "-crf", "18", "-r", "30", "-movflags", "+faststart"]),
+    encode(name + ".webm", ["-c:v", "libvpx-vp9", "-crf", "26", "-b:v", "0", "-row-mt", "1", "-deadline", "realtime", "-cpu-used", "6"]),
+  ]);
   const s = ms => +((ms - t0) / 1000).toFixed(1);
   writeFileSync(join(out, name + ".json"), JSON.stringify({ file: name, size: `${w}x${h}`, duration: s(end), steps: marks.map((m, i) => ({ from: Math.max(0, s(m.at)), to: s(marks[i + 1]?.at ?? end), id: m.id, text: m.text })) }, null, 1));
   log(`recorded ${name} ${s(end)}s, ${frames.length} frames`);
@@ -206,21 +222,22 @@ try {
     await glide(T, T.getByRole("link", { name: t.choose.link })); await sleep(2200);
     mark("observation", "The teacher records today's play: 2 opportunities, 2 independent, 0 prompted.");
   }
-  if (mode === "timeline") { await glide(T, form); await film(T); await sleep(400); mark("observation", "The teacher enters today's numbers."); }
   for (const [k, v] of [["opportunities", "2"], ["independent", "2"], ["prompted", "0"]]) await type(T, form.locator(`[name=${k}]`), v);
   await type(T, form.locator("[name=context]"), lang === "en" ? "Playing with blocks" : "اللعب بالمكعبات");
   await shot(T, P1, "record-observation", { focus: form });
   const save = button(form, t.observe.save);
-  if (filmed) { await glide(T, save); await sleep(700); }
+  if (filmed) await glide(T, save);
+  if (mode === "timeline") { await save.focus(); await film(T); mark("observation", "Today's observation is filled in and ready to save."); await sleep(1200); }
+  if (filmed) await sleep(700);
   mark("agent-thinks-1", "She saves. The agent starts by itself and its steps appear one by one, live.");
   await save.click();
   await T.locator("[data-testid=run-timeline][data-status=running]").first().waitFor();
   const steps = latest.getByTestId("run-step"), waiting = agent.getByText(t.teacher.waiting);
   if (filmed) { while (!(await waiting.count())) { await sleep(120); await follow(); } }
   else {
-    for (const [min, name] of [[1, "agent-thinking-1"], [4, "agent-thinking-2"]]) {
+    for (const [min, name] of [[3, "agent-thinking"]]) {
       while (await steps.count() < min && !(await waiting.count())) await sleep(60);
-      if (!(await waiting.count())) { await sleep(250); await shot(T, P1, name, { focus: runCard, quick: true }); }
+      if (!(await waiting.count())) await shot(T, P1, name, { focus: runCard, quick: true });
     }
   }
   /** يبقي آخر خطوة ظاهرة أثناء العمل. */
@@ -230,7 +247,9 @@ try {
   const readSteps = async () => { for (let i = 0; i < 70; i++) { await follow(); await sleep(16); } };
   await waiting.waitFor();
   const source = () => latest.getAttribute("data-source");
+  const real = async () => { if (opt("need") && await source() !== opt("need")) { done = true; log("RETRY: source is " + await source()); process.exit(3); } }; // مصدر غير المطلوب: نعيد من البداية
   log(`question ready, source ${await source()}`);
+  await real();
   await sleep(800);
   if (filmed) await readSteps();
   if (mode === "timeline") {
@@ -251,7 +270,7 @@ try {
     stage = "family";
     await family.getByText(t.family.question).waitFor();
     if (mode === "video") { await film(F); mark("family-question", "The family's screen: one question, four one-tap answers."); await glide(F, family); await sleep(3500); }
-    await shot(F, P1, "family-question");
+    await shot(F, P1, "family-question", { focus: family });
     mark("family-answer", "Sami's mother taps \"TV or devices are on\".");
     await tap(F, button(family, t.answers.tv_on), 500);
     await family.getByText(t.family.thanks).waitFor();
@@ -262,11 +281,13 @@ try {
     if (D) {
       const live = D.getByTestId("agent-run"), seen = live.getByTestId("run-timeline").first();
       while (!(await change.count()) && !(await seen.getAttribute("data-status") === "running" && await seen.getByTestId("run-step").count() >= 4)) await sleep(50);
-      if (!(await change.count())) { await sleep(300); await shot(D, D1, "agent-thinking", { focus: live, quick: true }); await shot(T, P1, "agent-thinking-after-answer", { focus: runCard, quick: true }); }
+      if (!(await change.count())) await Promise.all([shot(D, D1, "agent-thinking", { focus: live, quick: true }), shot(T, P1, "agent-thinking-after-answer", { focus: runCard, quick: true })]);
+      else if (mode === "shots") { done = true; log("RETRY: the live view after the answer was missed"); process.exit(3); }
     }
     if (filmed) while (!(await change.count())) { await sleep(120); await follow(); }
     await change.waitFor();
     log(`draft ready, source ${await source()}, change ${await change.innerText()}`);
+    await real();
     await sleep(900);
     if (filmed) await readSteps();
     await hold(3000);
@@ -306,7 +327,7 @@ try {
     await inbox.getByText(t.teacher.noApprovals).waitFor();
     await family.getByText(t.family.statuses.teacher_approved).waitFor();
     if (mode === "video") { await film(F); mark("family-approves", "The plan reaches the family only now. They agree."); await glide(F, family); await sleep(3500); }
-    await shot(F, P1, "family-reviews-plan");
+    await shot(F, P1, "family-reviews-plan", { focus: family });
     await tap(F, button(family, t.family.accept));
     await family.getByText(t.family.statuses.family_accepted).waitFor();
     await hold(1200);
@@ -330,7 +351,7 @@ try {
     if (D) { await openChild(D); await D.getByTestId("teacher-agent").getByText(t.teacher.dueNote(t.teacher.due.review_due)).waitFor(); }
 
     stage = "scheduled";
-    mark("run-check", "Tap \"Run the scheduled check\". It is the same check that runs once a day by itself.");
+    mark("run-check", "Tap \"Run the scheduled check\". It is the same check that is set to run once a day by itself.");
     await tap(T, scan, 300);
     await agent.getByTestId("scan-result").waitFor();
     const outcome = T.getByTestId("outcome-card");
@@ -352,8 +373,8 @@ try {
       await shot(T, P1, "today-runs", { focus: today });
       if (D) { await D.getByRole("link", { name: t.teacher.title }).click(); await D.getByTestId("today-runs").getByText(t.run.triggers.scheduled, { exact: false }).first().waitFor(); await shot(D, D1, "what-the-agent-did-today"); }
       await F.getByTestId("outcome-card").waitFor();
-      if (mode === "video") { await film(F); mark("family-result", "The family sees the same result on their phone."); await glide(F, F.getByTestId("outcome-card"), "start"); await sleep(4000); }
-      await shot(F, P1, "family-result");
+      if (mode === "video") { await film(F); mark("family-result", "The family sees the same result on their own page."); await glide(F, F.getByTestId("outcome-card"), "start"); await sleep(4000); }
+      await shot(F, P1, "family-result", { focus: F.getByTestId("outcome-card") });
     }
     if (filmed) await finishFilm();
   }

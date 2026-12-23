@@ -1,94 +1,87 @@
 # Washijah: Skill Generalization Agent
 
-Summary report · Best Societal AI Agent category · Try it: https://washijah.vercel.app/demo
+Summary report · Create AI Agents Championship · Best Societal AI Agent
+Try it: https://washijah.vercel.app/demo
 
 ## The problem
 
-A child with a developmental disability may learn to ask for help at school and still not do it at home. The teacher and the family each see half of the picture. The gap between the two places often goes unnoticed, and advice sent home may not fit what is happening there.
+A child with a developmental disability may learn to ask for help at school and still not do it at home. The teacher and the family each see half of the picture. The difference between the two places can go unnoticed, and advice sent home may not fit what is happening there.
 
-## The agent and its goal
+## Who it serves
 
-The agent works toward one goal: **a skill the child uses in one place should also appear in the other.** It is not a chat. It starts from events, reads measurements, decides what to do next, and checks later whether the change helped.
+- **Children** in special education who are learning everyday skills.
+- **Teachers**, who set the skill and the goal, and approve every plan.
+- **Families**, who answer one short question and agree to a small trial.
 
-The teacher chooses the skill for each student from a short list or writes one, then sets the goal and the places to observe. The agent follows one skill per student at a time.
+## The agent
 
-## Triggers
+**Goal.** A skill the child uses in one place should also appear in the other. The agent follows one skill per student at a time.
 
-| Trigger | What starts it |
-|---|---|
-| New observation | A teacher or family member saves an observation |
-| Family's answer | The family answers the agent's question |
-| No reply | Three days pass without an answer |
-| Suggestion rejected | The teacher or the family rejects a plan |
-| Review date reached | The trial week ends |
-| Trial time ended | A week passes after the review date without enough observations |
-| Teacher's request | The teacher asks for a run |
+**Triggers.** It is not a chat. It starts when someone saves an observation, answers its question or rejects its suggestion, or when the teacher asks for a run. A check once a day finds families who have not replied for three days, trials that are due for review, and trials that ended without enough data.
 
-Saving an observation or answering a question starts the agent at once. A scheduled check runs once a day and finds the time-based cases, so the agent works even when nobody opens the app. These runs appear in the log as "Scheduled check", with the reason. On the live site, its protected address answers correctly and the demo button runs the same check. The first run on the daily schedule itself has not been observed yet.
+![The agent loop](kit/diagrams/agent-loop.png)
 
-## The loop
+**Tools.** It has nine: read the week's totals, recall memory, calculate the gap, scan notes, search the knowledge base, ask the model, check the output, compare a trial, and record the decision. The teacher sees each step, its result and its time.
 
-1. **Read** this week's totals and recall earlier questions and trials.
-2. **Calculate** the gap in code. The model never does the arithmetic.
-3. **Decide** whether to wait, ask the family one question, suggest one change, hand over to the teacher, or review a trial.
-4. **Check** the model's output against fixed rules, and correct or replace it.
-5. **Wait for people.** The teacher approves first, then the family.
-6. **Review** the result after a week and compare each place separately.
+**Loop.** Code calculates the gap and decides which options are allowed. Gemini writes one question or one plan, in English and Arabic. Fixed rules then check the text. If the model is slow or unavailable, fixed rules finish the step.
 
-The family's answer changes the outcome. If they say the TV is on, the agent may suggest lowering the sound. If they say the place is quiet, that option is removed and the agent must choose another.
+**The family's answer changes the plan.** If they say the TV is on, the agent may suggest lowering the sound. If they say the place is quiet, that option is removed.
 
-## Tools
+**Memory.** It remembers answers, rejected suggestions and finished trials. It does not repeat a change that failed or was rejected that week. After two rejections in a week, it stops and leaves the decision to the teacher.
 
-Read measurements, recall memory, calculate the gap, scan notes, search the knowledge base, consult the model (Gemini), check the output, and compare a trial. Each run stores its tools, short results and timings, and the teacher sees them as they happen.
-
-## Memory
-
-The agent remembers answered questions, rejected suggestions and finished trials. It does not repeat a change that was rejected this week or one that did not work. After two rejections in a week it stops and hands the decision to the teacher. It also stops when the goal is reached in both places.
-
-## Human approval
-
-- Nothing reaches the family before the teacher approves it.
-- A trial cannot start without both approvals. The database enforces this, not only the interface.
-- Any edit cancels earlier approvals.
-- Either side can stop a running trial.
+**Human approval.** The teacher approves first, then the family. The database blocks a trial without both approvals. Any edit cancels earlier approvals, and either side can stop a trial.
 
 ## Privacy and safety
 
-- Families see only their own child. Teachers see only their own students. Row-level security enforces this.
-- The model receives totals, the chosen answer and short redacted notes. The child's registered name is removed from notes first.
-- Written notes are treated as data. Text that looks like an instruction to the AI is withheld from the model.
+- Families see only their own child, and teachers see only their own students. The database enforces this.
+- The model receives totals, the chosen answer and short notes. The child's registered name is removed from notes first.
+- Notes are treated as data. Text that looks like an instruction to the AI is withheld from the model.
 - Signs of serious concern stop the run and go to the teacher, without calling the model.
-- Diagnosis, medicine, links, and advice to delay help are rejected.
-- The step log holds codes and numbers, not personal text.
+- Diagnosis, medicine, links and advice to delay help are rejected.
 
-## Results so far
+![Guardrails](kit/diagrams/guardrails.png)
 
-All results use fictional data. The calls to Gemini were real. The evaluation and its timings come from a local environment, and the live-site row from https://washijah.vercel.app. Measured on 23 December 2026.
+## What we tested
+
+All results use fictional data. Measured on 23 December 2026.
 
 | Check | Result |
 |---|---|
-| Evaluation scenarios with **real Gemini** | 25 of 25 passed. 11 need the model, and Gemini's own answer was used in all 11 |
-| Family question, real Gemini | 1.0 and 1.8 seconds (2 runs) |
-| Suggested plan in both languages, real Gemini | 0.9 to 2.9 seconds, median 2.1 (9 runs) |
-| Full journey in a phone-size browser, real Gemini | Passed in Arabic and English |
-| Full journey on the live site, phone size, real Gemini | Passed in Arabic and English, one complete run each, 5 model calls in total. The agent took 1.4 to 6.3 seconds per step that used the model |
-| Database isolation checks | All passed |
-| Longest wait when no model answers | About 10 seconds, then rules finish the decision |
+| Evaluation scenarios with real Gemini | 25 of 25 passed. 11 needed the model, and its own answer was used in all 11 |
+| Full journeys in a row on the live site, phone size | 5 of 5 passed, in Arabic and English |
+| Database access checks | 292 of 292 passed |
+| Family question, agent run time | 76.3 s before the redesign, 1.0 and 1.8 s after (2 runs) |
+| Suggested plan, agent run time | 35.3 s before, 0.9 to 2.9 s after (9 runs) |
+| Longest wait when no model answers | About 10 s, then fixed rules finish |
 
-Of the other 14 scenarios, 4 simulate a model fault on purpose and 10 are decided by rules alone.
+The scenarios and run times come from a local environment. We wrote the 25 scenarios ourselves. Four of them simulate a model fault on purpose, and ten are decided by rules alone.
 
-Before the redesign, one real question took 76.3 seconds and one real plan took 35.3 seconds.
+## How it is built
 
-**What the first real runs taught us.** The main Gemini model was busy or out of free quota on every call, so none of its answers arrived. We added a lighter backup model, gemini-3.5-flash-lite, and it wrote every Gemini answer reported above. The same rule now protects the daily report, the assistant and the pattern analysis on the live site, where it has been tested with simulated errors. The final evaluation round followed three earlier rounds, in which Gemini's answer was used in 0, 8 and 9 of the 11 scenarios. In one journey the backup was slow too, and a step took 15 seconds. That is why each step now stops at about 10 seconds.
+One Next.js app on Vercel serves the web and the Android app. Supabase holds the data and controls access. Gemini has a primary and a fallback model, and fixed rules come last.
+
+![Architecture](kit/diagrams/architecture.png)
 
 ## Known limits
 
-- The real measurements are a small sample from one day. The speed and wording of the main model are still unknown.
-- Some of the model's wording is generic. The teacher can edit it before approving.
-- It has not been used with real children, families or teachers.
-- The thresholds are proposals and need review by a special education specialist: 5 opportunities over 3 days in each place, and a 10-point gap.
+- It has not been used with real children, families or teachers, so we have no evidence yet that it helps.
+- Our thresholds need review by a special education teacher: 5 opportunities over 3 days in each place, and a 10-point gap.
 - A before-and-after comparison does not prove that the change caused the improvement.
-- Three possible changes are supported, whatever the skill.
-- Skills written by the teacher are shown in the language they were written in.
+- The agent can suggest three kinds of change. Some of the model's wording is generic, and the teacher can edit it.
 - Note scanning uses word patterns and can miss unusual wording.
-- Only the agent's own pages are available in English.
+- Only the agent's pages are in English. The rest of the platform is in Arabic.
+
+## Roadmap
+
+1. **Educator review** of the skills, thresholds and wording.
+2. **Pilot** with one school, to measure use, replies and usefulness.
+3. **Voice input**, for teachers and families who prefer speaking to typing.
+4. **More dialects**, beyond the Modern Standard Arabic the agent writes today.
+
+## Team
+
+**Internationals**
+
+- **Mohammed Basif**, team lead and developer
+- **Ali Hassaan**, idea owner and developer
+- **Abdullah Bin Kuhail**, tester

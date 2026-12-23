@@ -1,3 +1,45 @@
+# Washijah: Skill Generalization Agent
+
+**An AI agent that helps a skill learned at school also appear at home, for children in special education.**
+Entry for the Create AI Agents Championship, Best Societal AI Agent.
+
+**Try it: https://washijah.vercel.app/demo** (no password, fictional data, English and Arabic). Enter as the teacher in one browser and as the family in another.
+
+**What the agent does.** The teacher picks one skill for a student. When someone records an observation, the agent starts by itself. It compares school and home, asks the family one short question, and suggests one small change. The teacher approves first, then the family. A daily check finds trials that are due for review and compares before and after.
+
+**Where AI is used**
+
+| Place | What Gemini does | What it does not do |
+|---|---|---|
+| Skill agent (`lib/agent/`) | Writes one question or one plan, in English and Arabic | It does not calculate, and it does not decide what is allowed. Code does both, and checks the text |
+| Daily report, family assistant, patterns (Arabic) | Writes the report from the teacher's notes, answers the family from the child's record, and suggests patterns | The teacher reviews reports and approves patterns |
+
+If Gemini is slow or unavailable, the agent finishes with fixed rules. We used Claude Code as a coding assistant to build the project.
+
+**Run it locally** (Node.js 22 or later, a Supabase project and a Gemini API key)
+
+```bash
+git clone https://github.com/Mohammed-Lutfi144/Washija-Project.git
+cd Washija-Project
+npm install
+cp .env.example .env.local      # fill in the Supabase and Gemini values
+npx supabase link --project-ref <your-project-ref>
+npx supabase db push            # creates the tables and access rules
+npm run dev                     # http://localhost:3000
+```
+
+With a local Supabase (`npx supabase start`), `npm run demo:reset` creates the fictional demo school that `/demo` uses.
+
+Checks that need no keys: `npm run test:rls` (292 database access checks) and `npm run eval:agent` (25 agent scenarios with a simulated model).
+
+**Read more:** [summary report](docs/submission/agent-summary-report.md) · [architecture](docs/submission/architecture.md) · [test results](docs/agent/EVAL-RESULTS.md) · [all submission material](docs/submission/kit/README.md)
+
+**Team Internationals:** Mohammed Basif (team lead and developer), Ali Hassaan (idea owner and developer), Abdullah Bin Kuhail (tester)
+
+The rest of this file is in Arabic and describes the whole platform.
+
+---
+
 <div align="center">
 
 # وَشيجة | Washijah
