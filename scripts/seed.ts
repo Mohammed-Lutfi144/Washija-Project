@@ -6,6 +6,7 @@
  * - يحذف حسابات العرض السابقة (أولياء الأمور @demo.washeeja، و demo.teacher / demo.admin) وكل ما يتبعها ثم يعيد إنشاءها.
  * - ينشئ «مدرسة العرض» (أو يعيد استخدامها)، ومديرة تجريبية (demo.admin)، ومعلمة (demo.teacher)،
  *   و5 طلاب، و5 أولياء أمور، و30 يومًا دراسيًا لكل طالب مع الأنشطة والتقارير الاحتياطية والاستجابات.
+ * - يعمل على Supabase المحلي فقط: يحذف حسابات ويعيد إنشاءها، فيرفض أي قاعدة أخرى بلا استثناء.
  * - التقارير القديمة بمصدر fallback حتى لا تُستهلك حصة الذكاء الاصطناعي.
  */
 import { randomUUID } from "node:crypto";
@@ -26,6 +27,12 @@ function env(name: string): string {
     process.exit(1);
   }
   return v;
+}
+
+// لا يكفي تأكيد LIVE_DB_CONFIRMED_HOST هنا: هذا السكربت لا يعمل على قاعدة الموقع أبدًا
+if (!["127.0.0.1", "localhost"].includes(new URL(env("NEXT_PUBLIC_SUPABASE_URL")).hostname)) {
+  console.error("Refusing to seed: this script deletes accounts and runs on local Supabase only. Nothing was changed.");
+  process.exit(1);
 }
 
 const supabase = createClient(env("NEXT_PUBLIC_SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY"), {

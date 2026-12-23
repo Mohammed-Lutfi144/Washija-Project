@@ -6,7 +6,7 @@ import { usernameToEmail } from "../accounts/username";
  * المعرّف الثابت يحدد ما يملكه سكربت العرض، لا الاسم.
  */
 export const AGENT_DEMO = {
-  school: { id: "a9e27000-0000-4000-8000-000000000001", name: "مدرسة عرض الوكيل", city: "الرياض" },
+  school: { id: "a9e27000-0000-4000-8000-000000000001", name: "مدرسة عرض الوكيل — بيانات خيالية", city: "الرياض" },
   teacher: usernameToEmail("agent.teacher"),
   otherTeacher: usernameToEmail("agent.teacher2"),
   parent: "family1@agent-demo.example",
