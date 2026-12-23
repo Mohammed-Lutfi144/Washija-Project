@@ -4,14 +4,14 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { dict } from "../lib/i18n/index.ts";
 import { CATALOG } from "../lib/skills/catalog.ts";
-import { BASE, close, db, enterDemo, errors, noOverflow, rows } from "./skill-ui-lib.mjs";
+import { BASE, close, db, demoStudents, enterDemo, errors, noOverflow, rows } from "./skill-ui-lib.mjs";
 
 const lang = process.argv[2] ?? "ar", shots = process.argv[3], t = dict(lang), c = t.choose;
 execFileSync(process.execPath, ["--conditions=react-server", "--import", "tsx", "scripts/skill-demo.ts", "--baseline"], { stdio: ["ignore", "ignore", "inherit"] });
 const phone = { width: 390, height: 844 };
 const shot = async (page, name) => { await noOverflow(page, name); if (shots) await page.screenshot({ path: `${shots}/picker-${lang}-${name}.png`, fullPage: true }); };
 try {
-  const student = (await rows("students", "id, full_name")).find(s => s.full_name === "نوّاف").id;
+  const student = (await demoStudents()).find(s => s.full_name === "نوّاف").id;
   const skills = async () => (await rows("student_skills")).filter(s => s.student_id === student).sort((a, b) => a.created_at.localeCompare(b.created_at));
   await db.from("student_skills").update({ is_active: false }).eq("student_id", student); // طالب بلا مهارة
   const [T, P] = await Promise.all([enterDemo("teacher", t, phone), enterDemo("parent", t, phone)]);

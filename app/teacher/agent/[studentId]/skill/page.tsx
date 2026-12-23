@@ -5,7 +5,7 @@ import { BackLink } from "@/components/back-link";
 import { LangToggle } from "@/components/lang";
 import { SkillForm, type CurrentSkill } from "@/components/skills/skill-form";
 import { Card } from "@/components/ui/card";
-import { skillAgentEnabled } from "@/lib/agent/enabled";
+import { agentAllowed } from "@/lib/agent/enabled";
 import { requireRole } from "@/lib/auth";
 import { dict, nameIn } from "@/lib/i18n";
 import { getLang } from "@/lib/i18n/server";
@@ -14,8 +14,8 @@ import { createClient } from "@/lib/supabase/server";
 export const metadata: Metadata = { title: "المهارة المستهدفة · Target skill — وَشيجة" };
 
 export default async function ChooseSkillPage({ params }: PageProps<"/teacher/agent/[studentId]/skill">) {
-  const [, lang, { studentId }] = await Promise.all([requireRole("teacher"), getLang(), params]);
-  if (!skillAgentEnabled() || !z.uuid().safeParse(studentId).success) notFound();
+  const [profile, lang, { studentId }] = await Promise.all([requireRole("teacher"), getLang(), params]);
+  if (!agentAllowed(profile) || !z.uuid().safeParse(studentId).success) notFound();
   const t = dict(lang), db = await createClient();
   const [{ data: student }, skill] = await Promise.all([
     db.from("students").select("id, full_name").eq("id", studentId).maybeSingle<{ id: string; full_name: string }>(),

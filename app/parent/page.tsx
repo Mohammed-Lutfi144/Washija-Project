@@ -1,5 +1,5 @@
 import { FamilySkillLink } from "@/components/skills/skill-link";
-import { skillAgentEnabled } from "@/lib/agent/enabled";
+import { agentAllowed } from "@/lib/agent/enabled";
 import { Suspense } from "react";
 import { CalendarHeart } from "lucide-react";
 import { saveActivityResponse } from "@/app/actions/responses";
@@ -61,7 +61,7 @@ export default async function ParentHome() {
         </p>
       </Card>
 
-      {skillAgentEnabled() && (
+      {agentAllowed(profile) && (
         <Suspense fallback={null}>
           <FamilySkillLink studentId={child.id} />
         </Suspense>

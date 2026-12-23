@@ -4,7 +4,8 @@ import { AgentPulse, RunTimeline, type SlimRun } from "@/components/skills/run-t
 import { Badge } from "@/components/ui/badge";
 import { Card, CardTitle } from "@/components/ui/card";
 import { versionOf, type FamilyQuestion } from "@/lib/agent/pulse";
-import { skillDemoMode, type PlanRow, type RunRow, type SkillState } from "@/lib/agent/service";
+import { skillDemoMode } from "@/lib/agent/enabled";
+import { type PlanRow, type RunRow, type SkillState } from "@/lib/agent/service";
 import type { HandReason } from "@/lib/agent/core";
 import type { Answer } from "@/lib/agent/rules";
 import { dict, formatDay, type Dict, type Lang } from "@/lib/i18n";

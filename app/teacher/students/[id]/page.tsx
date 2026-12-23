@@ -1,5 +1,6 @@
 import { SkillLink } from "@/components/skills/skill-link";
-import { skillAgentEnabled } from "@/lib/agent/enabled";
+import { agentAllowed } from "@/lib/agent/enabled";
+import { getProfile } from "@/lib/auth";
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -63,6 +64,7 @@ async function StudentCharts({ logs }: { logs: PromiseLike<ChartLog[]> }) {
 }
 
 export default async function StudentPage({ params, searchParams }: PageProps<"/teacher/students/[id]">) {
+  const profile = await getProfile();
   const { id } = await params;
   const sp = await searchParams;
   const supabase = await createClient();
@@ -166,7 +168,7 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
 
       {alerts?.length ? <AlertList alerts={alerts} linkStudent={false} /> : null}
 
-      {skillAgentEnabled() && (
+      {profile && agentAllowed(profile) && (
         <Suspense fallback={null}>
           <SkillLink href={`/teacher/agent/${id}`} />
         </Suspense>

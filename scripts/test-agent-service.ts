@@ -6,9 +6,11 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createClient } from "@supabase/supabase-js";
 import { assertSafeTarget } from "./safe-target.mjs";
+import { AGENT_DEMO } from "../lib/agent/demo-accounts";
 import { runScheduledScan } from "../lib/agent/scheduled";
 import { addDaysISO, todayISO } from "../lib/dates";
-import { dueTrigger, loadPlans, loadRuns, MAX_RUNS_PER_MINUTE, skillDemoMode, startRun } from "../lib/agent/service";
+import { agentAllowed, skillDemoMode } from "../lib/agent/enabled";
+import { dueTrigger, loadPlans, loadRuns, MAX_RUNS_PER_MINUTE, startRun } from "../lib/agent/service";
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 assertSafeTarget(url);
@@ -25,9 +27,9 @@ const as = async (email: string, role: string) => {
 
 async function main() {
   const [teacher, mother, otherTeacher, otherMother] = await Promise.all([
-    as("demo.teacher@washijah-users.example", "teacher"), as("parent1@demo.washeeja", "parent"),
-    as("other.teacher@washijah-users.example", "teacher"), as("parent2@demo.washeeja", "parent")]);
-  const { data: skills } = await admin.from("student_skills").select("id, students!inner(full_name)").eq("students.full_name", "سامي");
+    as(AGENT_DEMO.teacher, "teacher"), as(AGENT_DEMO.parent, "parent"),
+    as(AGENT_DEMO.otherTeacher, "teacher"), as(AGENT_DEMO.otherParent, "parent")]);
+  const { data: skills } = await admin.from("student_skills").select("id, students!inner(full_name, school_id)").eq("students.full_name", "سامي").eq("students.school_id", AGENT_DEMO.school.id);
   const skill = skills![0].id as string;
   const start = (who: typeof teacher, trigger: Parameters<typeof startRun>[4], key: string) => startRun(who.db, admin, who.actor, skill, trigger, key);
 
@@ -101,7 +103,11 @@ async function main() {
   assert.deepEqual(await last(), ["scheduled", "trial_ended", "handed", "trial_ended"]);
   assert.equal((await runScheduledScan(admin, { onlyTeacher: teacher.actor.id })).due, 0);
 
+  // نسخة العرض على القاعدة نفسها: حساب من مدرسة أخرى لا يصل إلى الوكيل
+  process.env.ENABLE_SKILL_AGENT = "true";
+  assert.equal(agentAllowed({ school_id: "x" }), true);
   process.env.SKILL_DEMO_MODE = "true";
+  assert.deepEqual([agentAllowed({ school_id: "x" }), agentAllowed({ school_id: null }), agentAllowed({ school_id: AGENT_DEMO.school.id })], [false, false, true]);
   process.env.VERCEL_ENV = "production";
   assert.equal(skillDemoMode(), false); // أدوات العرض لا تعمل في الإنتاج
   console.log("Agent service passed: fallback, idempotency, isolation, scheduled scan, recovery, rate limit");

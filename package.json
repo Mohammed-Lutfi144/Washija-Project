@@ -11,7 +11,6 @@
     "test:rls": "tsx scripts/test-rls.ts",
     "test:rls:live": "tsx --env-file=.env.local scripts/test-rls-live.mts",
     "demo:reset": "node --conditions=react-server --env-file=.env.local --import tsx scripts/skill-demo.ts --baseline",
-    "demo:reset:staging": "node scripts/with-staging.mjs node --conditions=react-server --import tsx scripts/skill-demo.ts --baseline",
     "test:agent:e2e": "node --env-file=.env.local --import tsx scripts/test-skill-journey.mjs",
     "eval:agent": "node --conditions=react-server --env-file-if-exists=.env.local --import tsx evals/skill-agent/run.ts",
     "check:contrast": "node scripts/check-contrast.mjs",

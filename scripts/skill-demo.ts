@@ -1,22 +1,21 @@
 /**
- * بيانات عرض المهارات على Supabase محلي، أو التجريبي عبر scripts/with-staging.mjs. يرفض أي عنوان آخر.
+ * بيانات عرض المهارات على Supabase محلي، أو على القاعدة الحالية عبر scripts/live-db.mjs بعد موافقة صريحة. يرفض أي عنوان آخر.
  * node --conditions=react-server --import tsx --env-file=<ملف بيئة محلي> scripts/skill-demo.ts [--baseline | --exact]
  *   بلا خيار: حسابات وطالب ومهارة دون ملاحظات.
  *   --baseline: بداية العرض. ينقص سامي ملاحظة المدرسة اليوم (2 من 2) ليكتمل 9/10 مقابل 3/10 في البيت.
  *     ليان ونوّاف طفلا الأسرة الثانية: الأولى أداؤها متقارب، والثاني بياناته قليلة.
  *   --core: حسابات وطلاب فقط، ويعمل على قاعدة بلا ترحيلات المهارات.
  *   --exact: خمسة أيام سابقة بالمجموع 9/10 و3/10.
- * كل تشغيل يعيد «مدرسة عرض المهارات» إلى نقطة البداية، ولا يمس أي مدرسة أخرى.
+ * كل تشغيل يعيد «مدرسة عرض الوكيل» إلى نقطة البداية، ولا يمس أي مدرسة أخرى.
  */
 import { createClient } from "@supabase/supabase-js";
 import { assertSafeTarget } from "./safe-target.mjs";
 import { createAccount } from "../lib/accounts/create";
-import { usernameToEmail } from "../lib/accounts/username";
+import { AGENT_DEMO, AGENT_DEMO_EMAILS } from "../lib/agent/demo-accounts";
 import { catalogSkill } from "../lib/skills/catalog";
 import { addDaysISO, todayISO } from "../lib/dates";
 
 const help = catalogSkill("help")!;
-const SCHOOL = "مدرسة عرض المهارات";
 const need = (name: string) => {
   const v = process.env[name];
   if (!v) throw new Error("Missing " + name);
@@ -33,40 +32,57 @@ async function ok<T>(label: string, p: PromiseLike<{ data: T; error: { message: 
   return data;
 }
 
+/**
+ * الحذف محصور في مدرسة عرض الوكيل ذات المعرّف الثابت. يتحقق من كل ما فيها قبل حذف أي صف،
+ * ويرفض إن وجد حسابًا أو طالبًا لم ينشئه هذا السكربت، أو حساب عرض خارج هذه المدرسة.
+ */
 async function reset() {
-  const schools = await ok("schools", db.from("schools").select("id").eq("name", SCHOOL));
-  for (const { id } of schools ?? []) {
-    const students = (await ok("students", db.from("students").select("id").eq("school_id", id)))!.map(s => s.id);
-    // قاعدة بلا 0010–0012 (اختبار التوافق): لا جداول مهارات لحذفها
-    const found = await db.from("student_skills").select("id").in("student_id", students);
-    if (found.error && found.error.code !== "PGRST205") throw new Error("skills: " + found.error.message);
-    const skills = (found.data ?? []).map(s => s.id);
-    for (const table of ["intervention_plans", "agent_runs", "skill_observations"]) {
-      const { error } = await db.from(table).delete().in("student_skill_id", skills);
-      // الجداول اللاحقة قد لا تكون موجودة في ترحيل أقدم
-      if (error && error.code !== "PGRST205") throw new Error(table + ": " + error.message);
-    }
-    if (skills.length) await ok("skills", db.from("student_skills").delete().in("id", skills));
-    await ok("students", db.from("students").delete().in("id", students));
-    const people = await ok("profiles", db.from("profiles").select("id").eq("school_id", id));
-    for (const p of people ?? []) {
-      const { error } = await db.auth.admin.deleteUser(p.id);
-      if (error) throw error;
-    }
-    await ok("school", db.from("schools").delete().eq("id", id));
+  const { id, name } = AGENT_DEMO.school;
+  const refuse = (why: string) => { throw new Error("Refusing to reset, nothing was changed: " + why); };
+  const school = await ok("school", db.from("schools").select("id, name").eq("id", id).maybeSingle());
+  if (school && school.name !== name) refuse("the demo school id belongs to another school");
+  const people = (await ok("profiles", db.from("profiles").select("id, username").eq("school_id", id)))!;
+  const users = await Promise.all(people.map(async p => {
+    const { data, error } = await db.auth.admin.getUserById(p.id);
+    if (error) throw error;
+    return { id: p.id, email: data.user.email ?? "" };
+  }));
+  if (users.some(u => !AGENT_DEMO_EMAILS.includes(u.email))) refuse("an unknown account is in the demo school");
+  const students = (await ok("students", db.from("students").select("id, teacher_id").eq("school_id", id)))!;
+  const mine = new Set(users.map(u => u.id));
+  if (students.some(s => !mine.has(s.teacher_id))) refuse("a student in the demo school has another teacher");
+  const taken = await ok("usernames", db.from("profiles").select("id").in("username", ["agent.teacher", "agent.teacher2"]));
+  if (taken!.some(p => !mine.has(p.id))) refuse("a demo username is used outside the demo school");
+
+  const ids = students.map(s => s.id);
+  // قاعدة بلا 0010–0012 (اختبار التوافق): لا جداول مهارات لحذفها
+  const found = await db.from("student_skills").select("id").in("student_id", ids);
+  if (found.error && found.error.code !== "PGRST205") throw new Error("skills: " + found.error.message);
+  const skills = (found.data ?? []).map(s => s.id);
+  for (const table of ["intervention_plans", "agent_runs", "skill_observations"]) {
+    const { error } = await db.from(table).delete().in("student_skill_id", skills);
+    // الجداول اللاحقة قد لا تكون موجودة في ترحيل أقدم
+    if (error && error.code !== "PGRST205") throw new Error(table + ": " + error.message);
+  }
+  if (skills.length) await ok("skills", db.from("student_skills").delete().in("id", skills));
+  await ok("students", db.from("students").delete().in("id", ids));
+  for (const u of users) {
+    const { error } = await db.auth.admin.deleteUser(u.id);
+    if (error) throw error;
   }
 }
 
 async function main() {
   await reset();
-  const school = (await ok("school", db.from("schools").insert({ name: SCHOOL, city: "الرياض" }).select("id").single()))!.id;
+  await ok("school", db.from("schools").upsert(AGENT_DEMO.school));
+  const school = AGENT_DEMO.school.id;
   const account = (email: string, role: "teacher" | "parent", full_name: string, username: string | null = null) =>
     createAccount(db, { email, password, role, full_name, school_id: school, username });
   const [teacher, parent, , otherParent] = await Promise.all([
-    account(usernameToEmail("demo.teacher"), "teacher", "المعلمة نورة", "demo.teacher"),
-    account("parent1@demo.washeeja", "parent", "أم سامي"),
-    account(usernameToEmail("other.teacher"), "teacher", "معلمة أخرى", "other.teacher"),
-    account("parent2@demo.washeeja", "parent", "أم نوّاف"),
+    account(AGENT_DEMO.teacher, "teacher", "المعلمة نورة", "agent.teacher"),
+    account(AGENT_DEMO.parent, "parent", "أم سامي"),
+    account(AGENT_DEMO.otherTeacher, "teacher", "معلمة أخرى", "agent.teacher2"),
+    account(AGENT_DEMO.otherParent, "parent", "أم نوّاف"),
   ]);
   const add = async (full_name: string, guardian: string) => {
     const s = (await ok("student", db.from("students").insert({

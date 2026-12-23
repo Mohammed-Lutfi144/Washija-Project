@@ -1,5 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { AGENT_DEMO } from "./demo-accounts";
+import { skillDemoMode } from "./enabled";
 import { dueTrigger, startRun, STATE_COLUMNS, type DueTrigger, type PlanRow, type RunRow } from "./service";
 
 export type ScanItem = { skill: string; due: DueTrigger; result: "ran" | "already_done" | "failed" };
@@ -19,6 +21,8 @@ export async function runScheduledScan(admin: SupabaseClient, options: { onlyTea
   let checked = 0;
   for (let from = 0; ; from += PAGE) {
     let query = admin.from("student_skills").select("id, student:students!inner(teacher_id, teacher:profiles!students_teacher_id_fkey!inner(id, is_active, school:schools(is_active)))").eq("is_active", true);
+    // نسخة العرض تفحص مدرسة العرض وحدها
+    if (skillDemoMode()) query = query.eq("student.school_id", AGENT_DEMO.school.id);
     if (options.onlyTeacher) query = query.eq("student.teacher_id", options.onlyTeacher);
     const { data, error } = await query.order("id").range(from, from + PAGE - 1);
     if (error) throw new Error("db " + error.code);

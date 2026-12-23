@@ -7,7 +7,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { dict } from "../lib/i18n/index.ts";
-import { close, db, enterDemo, errors, noOverflow, rows, userClient } from "./skill-ui-lib.mjs";
+import { AGENT_DEMO } from "../lib/agent/demo-accounts.ts";
+import { close, db, demoStudents, enterDemo, errors, noOverflow, rows, userClient } from "./skill-ui-lib.mjs";
 
 const [lang = "ar", scenario = "main"] = process.argv.slice(2).filter(a => !a.startsWith("--"));
 const flag = name => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : null; };
@@ -58,7 +59,7 @@ const see = async (locator, ms = 2500) => {
 const press = async (scope, name) => { await see(button(scope, name), 900); await button(scope, name).click(); };
 
 try {
-  const student = (await rows("students", "id, full_name")).find(s => s.full_name === "سامي").id;
+  const student = (await demoStudents()).find(s => s.full_name === "سامي").id;
   const skill = (await rows("student_skills", "id, student_id")).find(s => s.student_id === student).id;
   const mine = async table => (await rows(table)).filter(r => r.student_skill_id === skill).sort((a, b) => a.created_at.localeCompare(b.created_at));
   const [T, P] = await Promise.all([enterDemo("teacher", t, size), enterDemo("parent", t, phone)]);
@@ -139,7 +140,7 @@ try {
     assert.equal(first.change, scenario === "reject" ? "help_card" : "reduce_noise");
     // المسودة غير متاحة للأسرة، لا في الصفحة ولا عبر الواجهة البرمجية
     assert.equal(await parent.getByTestId("plan-change").count(), 0);
-    const api = await userClient("parent1@demo.washeeja");
+    const api = await userClient(AGENT_DEMO.parent);
     for (const table of ["intervention_plans", "agent_runs"]) assert.deepEqual((await api.from(table).select("*")).data, []);
 
     if (scenario === "reject") {
@@ -223,7 +224,7 @@ try {
     });
     assert.deepEqual(left.filter(x => !x.includes("نفضّل")), []);
   }
-  const { count } = await db.from("reports").select("id", { count: "exact", head: true });
+  const { count } = await db.from("reports").select("id", { count: "exact", head: true }).in("student_id", (await demoStudents()).map(s => s.id));
   assert.equal(count, 0); // لم يُرسل أي تقرير
   assert.deepEqual(errors, []);
   if (video) {

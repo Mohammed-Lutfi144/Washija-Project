@@ -75,7 +75,7 @@ try {
 
   // العزل عبر PostgREST الحقيقي
   const own = all.find(r => r.environment === "school");
-  for (const email of ["other.teacher@washijah-users.example", "parent2@demo.washeeja"]) {
+  for (const email of ["agent.teacher2@washijah-users.example", "family2@agent-demo.example"]) {
     const c = await userClient(email);
     for (const t of ["student_skills", "skill_observations"]) assert.deepEqual((await c.from(t).select("*")).data, [], email + t);
     const { data: { user } } = await c.auth.getUser();
@@ -84,7 +84,7 @@ try {
     const write = await c.from("skill_observations").insert({ ...row, request_id: crypto.randomUUID(), observer_id: user.id });
     assert.equal(write.error?.code, "42501");
   }
-  const teacher = await userClient("demo.teacher@washijah-users.example");
+  const teacher = await userClient("agent.teacher@washijah-users.example");
   assert.equal((await teacher.from("skill_observations").select("id")).data.length, 1);
   assert.equal((await teacher.from("skill_observations").update({ note: "x" }).eq("id", own.id)).error?.code, "42501");
   // تكرار الطلب نفسه

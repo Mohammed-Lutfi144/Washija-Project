@@ -2,11 +2,11 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { skillAgentEnabled } from "@/lib/agent/enabled";
+import { agentAllowed, skillAgentEnabled, skillDemoMode } from "@/lib/agent/enabled";
 import { allow } from "@/lib/agent/limits";
 import { ANSWER_KEYS } from "@/lib/agent/rules";
 import { runScheduledScan } from "@/lib/agent/scheduled";
-import { loadPlans, loadRuns, skillDemoMode } from "@/lib/agent/service";
+import { loadPlans, loadRuns } from "@/lib/agent/service";
 import { triggerAgent } from "@/lib/agent/trigger";
 import { requireRole, type Profile, type Role } from "@/lib/auth";
 import { addDaysISO, todayISO } from "@/lib/dates";
@@ -20,6 +20,7 @@ const no = (code: Extract<AgentActionResult, { ok: false }>["code"]): AgentActio
 async function gate(role: Role | Role[]): Promise<Profile | AgentActionResult> {
   if (!skillAgentEnabled()) return no("off");
   const profile = await requireRole(role);
+  if (!agentAllowed(profile)) return no("off");
   return allow(profile.id, "action") ? profile : no("limited");
 }
 const blocked = (p: Profile | AgentActionResult): p is AgentActionResult => "ok" in p;

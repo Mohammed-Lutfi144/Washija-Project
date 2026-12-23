@@ -8,12 +8,9 @@ import type { SkillText } from "@/lib/skills/catalog";
 import type { Outcome } from "@/lib/skills/outcome";
 import { budgetedModel } from "./budget";
 import { runAgent, type Memory, type Metrics, type RunSource, type Source, type Step, type Trigger } from "./core";
+import { skillDemoMode } from "./enabled";
 import { geminiModel, mockModel, type Model } from "./model";
 import { NO_REPLY_DAYS, type Answer, type Bi, type Change } from "./rules";
-
-const production = () => process.env.VERCEL_ENV === "production";
-/** أدوات العرض (محاكاة النموذج وتقديم الزمن) لا تعمل في إنتاج Vercel مهما كانت الإعدادات. */
-export const skillDemoMode = () => process.env.SKILL_DEMO_MODE === "true" && !production();
 
 /**
  * على Vercel يُستخدم مفتاح التطبيق. خارجها لا يُستخدم إلا مفتاح التطوير، فلا يستهلك الاختبار المحلي حصة الموقع.

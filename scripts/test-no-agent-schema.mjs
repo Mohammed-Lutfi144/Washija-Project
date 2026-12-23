@@ -2,13 +2,13 @@
 // التحضير محليًا: supabase db reset --version 0009 --no-seed ثم scripts/skill-demo.ts --core
 // node --env-file=.env.local scripts/test-no-agent-schema.mjs <off|on>   مع SKILL_BASE_URL للخادم المناسب
 import assert from "node:assert/strict";
-import { BASE, close, db, errors, login, rows } from "./skill-ui-lib.mjs";
+import { BASE, close, db, demoStudents, errors, login, rows } from "./skill-ui-lib.mjs";
 
 const mode = process.argv[2];
 for (const t of ["student_skills", "skill_observations", "agent_runs", "intervention_plans"]) {
   assert.equal((await db.from(t).select("id").limit(1)).error?.code, "PGRST205", t + " must not exist");
 }
-const student = (await rows("students", "id, full_name")).find(s => s.full_name === "سامي").id;
+const student = (await demoStudents()).find(s => s.full_name === "سامي").id;
 const pages = {
   teacher: ["/teacher", `/teacher/students/${student}`, `/teacher/students/${student}/edit`, `/teacher/log/${student}`, "/teacher/patterns", "/teacher/students/new"],
   parent: ["/parent", "/parent/history", "/parent/assistant", "/parent/progress"],

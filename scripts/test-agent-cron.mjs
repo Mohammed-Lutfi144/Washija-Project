@@ -13,7 +13,7 @@ let db, skill;
 if (mode === "due") {
   assertSafeTarget(process.env.NEXT_PUBLIC_SUPABASE_URL);
   db = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
-  const found = await db.from("student_skills").select("id, students!inner(full_name, teacher_id)").eq("is_active", true).eq("students.full_name", "سامي").single();
+  const found = await db.from("student_skills").select("id, students!inner(full_name, teacher_id, school_id)").eq("is_active", true).eq("students.full_name", "سامي").eq("students.school_id", "a9e27000-0000-4000-8000-000000000001").single();
   assert.equal(found.error, null);
   skill = found.data.id;
   // ملاحظة المدرسة الناقصة في بداية العرض، ليكفي القياس

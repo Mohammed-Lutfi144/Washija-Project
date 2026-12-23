@@ -10,8 +10,8 @@ import { RunTimeline } from "@/components/skills/run-timeline";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardTitle } from "@/components/ui/card";
 import type { HandReason } from "@/lib/agent/core";
-import { skillAgentEnabled } from "@/lib/agent/enabled";
-import { dueTrigger, loadTeacherBoard, skillDemoMode, type RunStatus } from "@/lib/agent/service";
+import { agentAllowed, skillDemoMode } from "@/lib/agent/enabled";
+import { dueTrigger, loadTeacherBoard, type RunStatus } from "@/lib/agent/service";
 import { requireRole } from "@/lib/auth";
 import { skillText } from "@/lib/skills/catalog";
 import { todayISO } from "@/lib/dates";
@@ -26,8 +26,8 @@ export const metadata: Metadata = { title: "وكيل تعميم المهارات
 export const maxDuration = 60;
 
 export default async function AgentBoard() {
-  const [, lang] = await Promise.all([requireRole("teacher"), getLang()]);
-  if (!skillAgentEnabled()) notFound();
+  const [profile, lang] = await Promise.all([requireRole("teacher"), getLang()]);
+  if (!agentAllowed(profile)) notFound();
   const t = dict(lang), today = todayISO();
   const board = await loadTeacherBoard(await createClient()).catch(() => null);
   if (!board) return <Card><p className="text-muted">{t.loadError}</p></Card>;

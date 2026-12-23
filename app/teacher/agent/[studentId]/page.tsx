@@ -4,7 +4,7 @@ import { z } from "zod";
 import { BackLink } from "@/components/back-link";
 import { LangToggle } from "@/components/lang";
 import { SkillPanel } from "@/components/skills/skill-panel";
-import { skillAgentEnabled } from "@/lib/agent/enabled";
+import { agentAllowed } from "@/lib/agent/enabled";
 import { requireRole } from "@/lib/auth";
 import { dict, nameIn } from "@/lib/i18n";
 import { getLang } from "@/lib/i18n/server";
@@ -16,7 +16,7 @@ export const maxDuration = 60;
 
 export default async function StudentAgentPage({ params }: PageProps<"/teacher/agent/[studentId]">) {
   const [profile, lang, { studentId }] = await Promise.all([requireRole("teacher"), getLang(), params]);
-  if (!skillAgentEnabled() || !z.uuid().safeParse(studentId).success) notFound();
+  if (!agentAllowed(profile) || !z.uuid().safeParse(studentId).success) notFound();
   const t = dict(lang);
   const { data: student } = await (await createClient()).from("students").select("id, full_name, need_type").eq("id", studentId).maybeSingle<{ id: string; full_name: string; need_type: string }>();
   if (!student) notFound();

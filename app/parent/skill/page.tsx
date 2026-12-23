@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { LangToggle } from "@/components/lang";
 import { SkillPanel } from "@/components/skills/skill-panel";
-import { skillAgentEnabled } from "@/lib/agent/enabled";
+import { agentAllowed } from "@/lib/agent/enabled";
 import { requireRole } from "@/lib/auth";
 import { dict, nameIn } from "@/lib/i18n";
 import { getLang } from "@/lib/i18n/server";
@@ -15,7 +15,7 @@ export const maxDuration = 60;
 
 export default async function FamilySkillPage({ searchParams }: PageProps<"/parent/skill">) {
   const [profile, lang, { child: wanted }] = await Promise.all([requireRole("parent"), getLang(), searchParams]);
-  if (!skillAgentEnabled()) notFound();
+  if (!agentAllowed(profile)) notFound();
   const t = dict(lang);
   // RLS: أطفال هذه الأسرة فقط، فلا يفيد تغيير المعرّف في العنوان
   const { data } = await (await createClient()).from("students").select("id, full_name").order("full_name");
