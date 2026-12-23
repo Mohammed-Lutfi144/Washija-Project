@@ -96,6 +96,8 @@ try {
   await teacher.getByTestId("gap-card").getByText(t.gap.points(60, "school")).waitFor();
   await shot(teacher, "gap", teacher.getByTestId("gap-card"));
 
+  // المصدر من السجل نفسه: gemini أو mock أو fallback، فلا نصف تشغيلًا بغير ما كان
+  const sources = async () => (await mine("agent_runs")).map(r => `${r.trigger}=${r.source}`).join(" ");
   if (scenario === "silence") {
     await press(agent, t.teacher.silence);
     await agent.getByText(t.teacher.dueNote(t.teacher.due.no_reply)).waitFor();
@@ -104,7 +106,7 @@ try {
     await agent.getByTestId("plan-change").waitFor();
     const [last] = (await mine("agent_runs")).slice(-1);
     assert.deepEqual([last.trigger, last.due], ["scheduled", "no_reply"]);
-    log("Journey passed: silence handled by the scheduled check (simulated model)");
+    log("Journey passed: silence handled by the scheduled check (" + await sources() + ")");
     process.exit(0);
   }
 
@@ -137,7 +139,10 @@ try {
     await shot(teacher, "agent-proposes", teacher.getByTestId("agent-run"));
     await see(agent.getByTestId("plan-change"), 4000);
     const first = (await mine("intervention_plans"))[0];
-    assert.equal(first.change, scenario === "reject" ? "help_card" : "reduce_noise");
+    // النموذج الحقيقي حر في اختيار أي تغيير مسموح. المحاكاة تختار الأول دائمًا
+    const real = (await mine("agent_runs")).some(r => r.source === "gemini");
+    if (!real) assert.equal(first.change, scenario === "reject" ? "help_card" : "reduce_noise");
+    else assert(["help_card", "same_activity", ...(scenario === "reject" ? [] : ["reduce_noise"])].includes(first.change));
     // المسودة غير متاحة للأسرة، لا في الصفحة ولا عبر الواجهة البرمجية
     assert.equal(await parent.getByTestId("plan-change").count(), 0);
     const api = await userClient(AGENT_DEMO.parent);
@@ -147,7 +152,7 @@ try {
       await press(agent, t.plan.reject);
       await agent.locator("[name=decision-note]").fill("البطاقة لا تناسبه الآن");
       await press(agent, t.plan.confirmReject);
-      await agent.getByText(t.changes.same_activity).waitFor();
+      await agent.getByText(t.changes[first.change === "help_card" ? "same_activity" : "help_card"]).waitFor();
       const runs = await mine("agent_runs");
       assert.equal(runs.filter(r => r.trigger === "observation").length, 1); // لم يتكرر السؤال
       await press(agent, t.plan.edit);
@@ -236,7 +241,7 @@ try {
     execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", join(dir, "list.txt"), "-vf", "fps=30,scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2:color=0xfff9fb,format=yuv420p", "-c:v", "libx264", "-crf", "20", video]);
     log("recorded " + video);
   }
-  log(`Journey passed: ${lang}/${scenario} (simulated model)`);
+  log(`Journey passed: ${lang}/${scenario} (${await sources()})`);
 } finally {
   await close();
   if (dir) rmSync(dir, { recursive: true, force: true });

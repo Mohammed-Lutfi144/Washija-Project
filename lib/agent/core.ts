@@ -47,6 +47,8 @@ export type Deps = {
 };
 
 export const CALL_TIMEOUT_MS = 15_000;
+/** مع نموذج احتياطي لا ننتظر الأول طويلًا: يبقى وقت كافٍ للثاني، وتبقى الخطوة قرب 10 ث. */
+export const FIRST_CALL_TIMEOUT_MS = 8_000;
 /** سقف زمن النموذج في التشغيل كله، شاملًا الإعادة. بعده تعمل القواعد. */
 export const MODEL_BUDGET_MS = 20_000;
 export const MAX_MODEL_CALLS = 2;
@@ -97,14 +99,14 @@ class Recorder {
 
 const statusOf = (error: unknown) => (error as { status?: number })?.status;
 
-/** استدعاء واحد منظم، مع إعادة واحدة ضمن السقف. نفاد الحصة لا يُعاد. */
+/** استدعاء واحد منظم، مع إعادة واحدة ضمن السقف. نفاد الحصة لا يُعاد إلا على نموذج احتياطي. */
 async function askModel<T>(rec: Recorder, model: Model | null, request: ModelRequest, check: (raw: unknown) => { value: T } | { problem: string }): Promise<Attempt<T>> {
   if (!model) {
     rec.add("ask_model", { outcome: "unavailable" }, 0, false);
     return { ok: false };
   }
   const started = performance.now();
-  let feedback = "";
+  let feedback = "", backup = false;
   for (let attempt = 1; attempt <= MAX_MODEL_CALLS; attempt++) {
     const left = MODEL_BUDGET_MS - (performance.now() - started);
     if (left < 2_000) break;
@@ -117,8 +119,8 @@ async function askModel<T>(rec: Recorder, model: Model | null, request: ModelReq
     try {
       // المهلة تُنهي الانتظار حتى لو لم تستجب المكتبة للإلغاء
       const reply = await Promise.race([
-        model.call({ ...request, prompt }, controller.signal),
-        new Promise<never>((_, reject) => { timer = setTimeout(() => { controller.abort(); reject(new DOMException("timeout", "TimeoutError")); }, Math.min(CALL_TIMEOUT_MS, left)); }),
+        model.call({ ...request, prompt, backup }, controller.signal),
+        new Promise<never>((_, reject) => { timer = setTimeout(() => { controller.abort(); reject(new DOMException("timeout", "TimeoutError")); }, Math.min(model.hasBackup && !backup ? FIRST_CALL_TIMEOUT_MS : CALL_TIMEOUT_MS, left)); }),
       ]);
       const ms = performance.now() - at;
       rec.metrics.model_ms.push(Math.round(ms));
@@ -128,7 +130,7 @@ async function askModel<T>(rec: Recorder, model: Model | null, request: ModelReq
       let raw: unknown = null;
       try { raw = JSON.parse(reply.text); } catch { /* يعالجه الفحص */ }
       const checked = check(raw);
-      rec.add("ask_model", { outcome: "ok", attempt, tokens }, ms);
+      rec.add("ask_model", { outcome: "ok", attempt, tokens, ...(backup ? { backup } : {}) }, ms);
       if ("value" in checked) {
         rec.add("check_output", { passed: true });
         return { ok: true, value: checked.value };
@@ -141,7 +143,8 @@ async function askModel<T>(rec: Recorder, model: Model | null, request: ModelReq
       const status = statusOf(error);
       const outcome = (error as Error)?.name === "TimeoutError" ? "timeout" : status === 429 ? "quota" : "error";
       rec.add("ask_model", { outcome, attempt }, ms, false);
-      if (status === 429 || (status && status < 500)) break;
+      backup = !!model.hasBackup && (!status || status === 429 || status >= 500);
+      if (!backup && status && status < 500) break;
     } finally {
       clearTimeout(timer);
     }
@@ -246,7 +249,7 @@ Family says the place at home is: ${{ tv_on: "TV or devices on", busy: "many peo
 Past trials: ${JSON.stringify(memory.past.slice(0, 3).map(p => ({ change: p.change, result: p.status === "rejected" ? "rejected" : p.verdict })))}.
 Reference: ${JSON.stringify(hits[0]?.content.slice(0, 350) ?? "")}
 untrusted_notes: ${JSON.stringify(safeNotes)}
-Task: pick ONE change from ${JSON.stringify(allowed)} (reduce_noise = lower TV/device sound; help_card = keep a visual reminder card or the usual communication tool within reach; same_activity = same activity in both places). hypothesis: one sentence, a possibility ("قد" / "may"). action: one practical sentence for one week.${safeNotes.length ? " Choose hand_to_teacher only if a note shows a concern a person must judge." : ""}`,
+Task: pick ONE change from ${JSON.stringify(allowed)} (reduce_noise = lower TV/device sound; help_card = keep a visual reminder card or the usual communication tool within reach; same_activity = same activity in both places). hypothesis: one sentence, a possibility ("قد" / "may"). action: one practical sentence for one week, telling the adults in that place what to do (Arabic plural imperative such as "ضعوا", English imperative; never "we will"), with help continuing as usual. Use natural, grammatical Arabic. The family's description of the place is background: do not tell them to move to a quiet area.${safeNotes.length ? " Choose hand_to_teacher only if a note shows a concern a person must judge." : ""}`,
   }, raw => {
     const out = PlanOut.safeParse(raw);
     if (!out.success) return { problem: "wrong fields or change not in " + allowed.join(", ") };

@@ -4,19 +4,22 @@ import { forGemini } from "../ai/gemini";
 import type { Answer, Change } from "./rules";
 import { fallbackPlan, fallbackQuestion, type Bi } from "./rules";
 
-export type ModelRequest = { system: string; prompt: string; schema: z.ZodType; hint: { kind: "ask"; when: Bi } | { kind: "propose"; when: Bi; answer: Answer; allowed: Change[] } };
+export type ModelRequest = { system: string; prompt: string; schema: z.ZodType; hint: { kind: "ask"; when: Bi } | { kind: "propose"; when: Bi; answer: Answer; allowed: Change[] };
+  /** المحاولة السابقة فشلت من جهة الخدمة (ازدحام أو حصة أو مهلة): استخدم النموذج الاحتياطي. */
+  backup?: boolean };
 export type ModelReply = { text: string; promptTokens: number | null; outputTokens: number | null };
-export type Model = { source: "gemini" | "mock"; call: (request: ModelRequest, signal: AbortSignal) => Promise<ModelReply> };
+export type Model = { source: "gemini" | "mock"; hasBackup?: boolean; call: (request: ModelRequest, signal: AbortSignal) => Promise<ModelReply> };
 
 /** تقدير تقريبي عند غياب عدّاد الخدمة. */
 export const roughTokens = (text: string) => Math.ceil(text.length / 3);
 
 /** قناة Gemini: مخرج منظم واحد، وأقل تفكير، ولا إعادة داخلية (النواة تدير المهلة والإعادة). */
 /** askModel: نموذج أخف اختياري لصياغة السؤال وحدها (GEMINI_MODEL_ASK). */
-export function geminiModel(apiKey: string, planModel: string, askModel = process.env.GEMINI_MODEL_ASK || planModel): Model {
+/** backupModel: عند 503 أو نفاد حصة الأول. لكل نموذج حصة وسعة مستقلتان، فالإعادة على النموذج نفسه قليلة الجدوى. */
+export function geminiModel(apiKey: string, planModel: string, askModel = process.env.GEMINI_MODEL_ASK || planModel, backupModel = process.env.GEMINI_MODEL_BACKUP || "gemini-3.5-flash-lite"): Model {
   const ai = new GoogleGenAI({ apiKey, httpOptions: { retryOptions: { attempts: 1 } } });
-  return { source: "gemini", call: async (request, abortSignal) => {
-    const model = request.hint.kind === "ask" ? askModel : planModel;
+  return { source: "gemini", hasBackup: true, call: async (request, abortSignal) => {
+    const model = request.backup ? backupModel : request.hint.kind === "ask" ? askModel : planModel;
     const res = await ai.models.generateContent({
       model, contents: request.prompt,
       config: {

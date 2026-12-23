@@ -9,9 +9,9 @@ export function budgetedModel(): Model | null {
   const { GEMINI_API_KEY_DEV: key, GEMINI_MODEL: name } = process.env;
   if (!key || !name) return null;
   const real = geminiModel(key, name);
-  return { source: "gemini", call: async (request, signal) => {
+  return { source: "gemini", hasBackup: real.hasBackup, call: async (request, signal) => {
     const calls = spent();
-    if (calls >= limit()) throw Object.assign(new Error("Local budget reached"), { status: 429 });
+    if (calls >= limit()) throw Object.assign(new Error("Local budget reached"), { status: 403 });
     writeFileSync(FILE, JSON.stringify({ calls: calls + 1, last: new Date().toISOString() }));
     return real.call(request, signal);
   } };
