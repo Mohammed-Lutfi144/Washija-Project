@@ -1,4 +1,4 @@
-import { DemoAdvance, DemoScan, FamilyPlanControls, QuestionForm, RunAgentButton, TeacherPlanControls } from "@/components/skills/agent-controls";
+import { DemoAdvance, DemoScan, FamilyPlanControls, QuestionForm, RunAgentButton, StoppedRun, TeacherPlanControls } from "@/components/skills/agent-controls";
 import { gapText, OutcomeCard } from "@/components/skills/gap-card";
 import { AgentPulse, RunTimeline, type SlimRun } from "@/components/skills/run-timeline";
 import { Badge } from "@/components/ui/badge";
@@ -73,6 +73,7 @@ export function TeacherAgent({ skillId, state, lang, demo }: { skillId: string; 
           {plan && <Badge tone={plan.status === "active" ? "success" : "primary"}>{t.status[plan.status]}</Badge>}
         </div>
         {due && !running && <p role="status" className="rounded-xl bg-sky-soft p-3 text-sm text-sky-ink">{t.teacher.dueNote(t.teacher.due[due.trigger])}</p>}
+        {latest?.status === "failed" && <StoppedRun key={latest.id + latest.created_at} skillId={skillId} lang={lang} />}
         {plan && handed && <p className="rounded-xl bg-warning-soft p-3 text-warning-ink"><b>{t.teacher.attention}: </b>{t.teacher.handed.trial_ended}</p>}
         {plan ? (
           <>
@@ -87,7 +88,7 @@ export function TeacherAgent({ skillId, state, lang, demo }: { skillId: string; 
           </>
         ) : question ? (
           <><Evidence run={question} t={t} lang={lang} /><p className="text-muted">{t.teacher.waiting}</p>{demo && !due && <DemoAdvance skillId={skillId} lang={lang} kind="silence" />}</>
-        ) : !running && (
+        ) : !running && latest?.status !== "failed" && (
           <><p className="text-muted">{t.teacher.idle}</p><RunAgentButton skillId={skillId} lang={lang} /></>
         )}
         {demo && <DemoScan lang={lang} />}

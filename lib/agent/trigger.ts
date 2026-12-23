@@ -10,9 +10,9 @@ export async function triggerAgent(db: SupabaseClient, actor: { id: string; role
   try {
     const { runId, limited, execute } = await startRun(db, createAdminClient(), actor, skillId, trigger, eventKey);
     if (execute) after(execute);
-    return { runId, limited: !!limited };
+    return { runId, limited: !!limited, started: !!(runId || execute) };
   } catch (error) {
     console.error("[agent] start failed", (error as Error)?.name);
-    return { runId: null, limited: false };
+    return { runId: null, limited: false, started: false };
   }
 }

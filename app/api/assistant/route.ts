@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
+import { demoGuard } from "@/lib/agent/demo-quota";
 import { AIError, streamText, type ChatTurn } from "@/lib/ai/gemini";
 import { buildAssistantSystem } from "@/lib/ai/prompts/assistant";
 import { buildAssistantContext, extractSources } from "@/lib/assistant/context";
@@ -81,7 +82,7 @@ export async function POST(request: NextRequest) {
 
       let fallback = false;
       try {
-        for await (const part of streamText("assistant", buildAssistantSystem(ctx), turns)) emit(part);
+        for await (const part of streamText("assistant", buildAssistantSystem(ctx), turns, { before: demoGuard(profile.school_id) })) emit(part);
       } catch (err) {
         if (!(err instanceof AIError)) console.error("[assistant] unexpected error");
         fallback = true;

@@ -6,14 +6,14 @@ import { demoTools, skillAgentEnabled } from "@/lib/agent/enabled";
 import { allow } from "@/lib/agent/limits";
 import { ANSWER_KEYS } from "@/lib/agent/rules";
 import { runScheduledScan } from "@/lib/agent/scheduled";
-import { loadPlans, loadRuns } from "@/lib/agent/service";
+import { authorizeSkill, failedRun, loadPlans, loadRuns } from "@/lib/agent/service";
 import { triggerAgent } from "@/lib/agent/trigger";
 import { requireRole, type Profile, type Role } from "@/lib/auth";
 import { addDaysISO, todayISO } from "@/lib/dates";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
-export type AgentActionResult = { ok: true } | { ok: false; code: "off" | "failed" | "stale" | "limited" | "invalid" };
+export type AgentActionResult = { ok: true } | { ok: false; code: "off" | "failed" | "stale" | "limited" | "invalid" | "agentIdle" };
 const no = (code: Extract<AgentActionResult, { ok: false }>["code"]): AgentActionResult => ({ ok: false, code });
 
 /** ترجع الرمز عند المنع، أو صاحب الجلسة. */
@@ -38,7 +38,25 @@ export async function runSkillAgent(skillId: string): Promise<AgentActionResult>
   const [latest] = await loadRuns(db, skillId, 1).catch(() => []);
   const started = await triggerAgent(db, profile, skillId, "teacher_request", latest ? `${latest.id}:${latest.status}` : "first");
   refresh();
-  return started.runId ? { ok: true } : no(started.limited ? "limited" : "failed");
+  return started.started ? { ok: true } : no(started.limited ? "limited" : "failed");
+}
+
+/** زر «أعد المحاولة» بعد تشغيل توقف: الحدث نفسه من جديد، لا حدث ثانٍ. */
+export async function retrySkillAgent(skillId: string): Promise<AgentActionResult> {
+  const profile = await gate("teacher");
+  if (blocked(profile)) return profile;
+  if (!z.uuid().safeParse(skillId).success) return no("invalid");
+  try {
+    const db = await createClient();
+    // RLS تتحقق من العلاقة قبل القراءة بمفتاح الخدمة
+    const failed = (await authorizeSkill(db, skillId)) && (await failedRun(createAdminClient(), skillId));
+    if (!failed) { refresh(); return no("stale"); }
+    const started = await triggerAgent(db, profile, skillId, failed.trigger, failed.key);
+    refresh();
+    return started.started ? { ok: true } : no(started.limited ? "limited" : "failed");
+  } catch {
+    return no("failed");
+  }
 }
 
 export async function answerSkillQuestion(input: { skillId: string; runId: string; answer: string; note?: string }): Promise<AgentActionResult> {
@@ -49,9 +67,11 @@ export async function answerSkillQuestion(input: { skillId: string; runId: strin
   const { skillId, runId, answer, note } = parsed.data;
   const db = await createClient();
   const { error } = await db.rpc("answer_skill_question", { p_run: runId, p_answer: answer, p_note: note ?? null });
-  if (!error) await triggerAgent(db, profile, skillId, "family_answer", runId);
+  if (error) { refresh(); return rpcError(error); }
+  // إعادة الإجابة نفسها مقبولة في القاعدة، فزر الإعادة يشغّل الوكيل دون إجابة ثانية
+  if (!(await triggerAgent(db, profile, skillId, "family_answer", runId)).started) return no("agentIdle");
   refresh();
-  return error ? rpcError(error) : { ok: true };
+  return { ok: true };
 }
 
 const Decision = z.object({
@@ -67,9 +87,10 @@ export async function decideSkillPlan(input: z.input<typeof Decision>): Promise<
   const { skillId, planId, version, decision, note } = parsed.data;
   const db = await createClient();
   const { error } = await db.rpc("decide_plan", { p_plan: planId, p_version: version, p_decision: decision, p_note: note ?? null });
-  if (!error && decision === "reject") await triggerAgent(db, profile, skillId, "plan_rejected", planId);
+  if (error) { refresh(); return rpcError(error); }
+  if (decision === "reject" && !(await triggerAgent(db, profile, skillId, "plan_rejected", planId)).started) return no("agentIdle");
   refresh();
-  return error ? rpcError(error) : { ok: true };
+  return { ok: true };
 }
 
 const Revision = z.object({

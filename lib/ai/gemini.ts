@@ -58,7 +58,7 @@ export async function callJSON<T>(
   prompt: Prompt,
   schema: z.ZodType<T>,
   // التفكير المنخفض يكفي لمهام الصياغة ويخفض الزمن من ~9 ثوانٍ إلى ~3 (قِيس على gemini-3.5-flash)
-  opts: { temperature?: number; thinkingLevel?: ThinkingLevel; timeoutMs?: number } = {},
+  opts: { temperature?: number; thinkingLevel?: ThinkingLevel; timeoutMs?: number; before?: () => Promise<void> } = {},
 ): Promise<T> {
   const ai = getClient();
   let model = process.env.GEMINI_MODEL!;
@@ -67,6 +67,7 @@ export async function callJSON<T>(
   let feedback = "";
   let lastKind: AIError["kind"] = "api";
   for (let attempt = 1; attempt <= 2; attempt++) {
+    await opts.before?.(); // حد مدرسة العرض: يرمي AIError قبل الإرسال
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? TIMEOUT_MS);
     try {
@@ -118,11 +119,12 @@ export async function* streamText(
   task: string,
   system: string,
   turns: ChatTurn[],
-  opts: { temperature?: number; thinkingLevel?: ThinkingLevel } = {},
+  opts: { temperature?: number; thinkingLevel?: ThinkingLevel; before?: () => Promise<void> } = {},
 ): AsyncGenerator<string> {
   const ai = getClient();
   let model = process.env.GEMINI_MODEL!;
   for (let attempt = 1; ; attempt++) {
+    await opts.before?.();
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
     let started = false;

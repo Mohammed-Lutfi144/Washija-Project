@@ -1,5 +1,6 @@
 // رحلة العرض كاملة على نسخة محلية بمقاس الهاتف. الخادم: SKILL_AGENT_MODEL=mock SKILL_AGENT_MOCK_MS=1200
-// npm run test:agent:e2e -- <ar|en> <main|reject|concern|silence> [--shots <مجلد>] [--video <ملف.mp4>] [--wide]
+// npm run test:agent:e2e -- <ar|en> <main|reject|concern|silence> [--shots <مجلد>] [--video <ملف.mp4>] [--wide] [--restart]
+// --restart: البداية بزر «ابدأ العرض من جديد» في صفحة العرض، لا بالسكربت
 // تعيد بيانات العرض المحلية إلى البداية أولًا. لا تعيد تحميل أي صفحة: التحديث المباشر جزء من الاختبار.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -16,8 +17,12 @@ const shots = flag("--shots"), video = flag("--video"), t = dict(lang);
 const phone = { width: 390, height: 844 }, desk = { width: 1280, height: 860 };
 const size = process.argv.includes("--wide") ? desk : phone;
 const t0 = Date.now(), log = m => console.log(`${((Date.now() - t0) / 1000).toFixed(1)}s ${m}`);
-execFileSync(process.execPath, ["--conditions=react-server", "--import", "tsx", "scripts/skill-demo.ts", "--baseline"], { stdio: ["ignore", "ignore", "inherit"] });
-log("seeded");
+const restart = process.argv.includes("--restart");
+// نهاية دون نتيجة تُطبع دائمًا، حتى لو أُغلقت العملية قبل وصول الخطأ
+let finished = false, stage = "start";
+process.on("exit", code => { if (!finished) console.log(`Journey did not finish: stage ${stage}, exit ${code}`); });
+if (!restart) execFileSync(process.execPath, ["--conditions=react-server", "--import", "tsx", "scripts/skill-demo.ts", "--baseline"], { stdio: ["ignore", "ignore", "inherit"] });
+if (!restart) log("seeded");
 
 let n = 0;
 if (shots) mkdirSync(shots, { recursive: true });
@@ -59,6 +64,22 @@ const see = async (locator, ms = 2500) => {
 const press = async (scope, name) => { await see(button(scope, name), 900); await button(scope, name).click(); };
 
 try {
+  if (restart) {
+    stage = "restart";
+    const { page } = await enterDemo("teacher", t, phone);
+    const bar = page.getByTestId("restart-demo");
+    for (let i = 0; ; i++) {
+      await bar.getByRole("button", { name: t.demo.restart, exact: true }).click();
+      const done = bar.getByTestId("demo-restarted"), wait = bar.getByTestId("restart-error");
+      await done.or(wait).first().waitFor();
+      if (await done.count()) break;
+      assert(i < 14, "restart stayed blocked: " + await wait.innerText());
+      await page.waitForTimeout(5_000);
+    }
+    assert.equal(await bar.getByTestId("demo-midway").count(), 0);
+    await page.context().close();
+    log("restarted with the button");
+  }
   const student = (await demoStudents()).find(s => s.full_name === "سامي").id;
   const skill = (await rows("student_skills", "id, student_id")).find(s => s.student_id === student).id;
   const mine = async table => (await rows(table)).filter(r => r.student_skill_id === skill).sort((a, b) => a.created_at.localeCompare(b.created_at));
@@ -66,7 +87,10 @@ try {
   const teacher = T.page, parent = P.page;
   await film(teacher);
   await shot(teacher, "demo-entry");
+  stage = "sign-in";
   await Promise.all([T.enter(), P.enter()]);
+  stage = "journey";
+  log("signed in");
   assert.deepEqual(await teacher.evaluate(() => [document.documentElement.lang, document.documentElement.dir]), lang === "en" ? ["en", "ltr"] : ["ar", "rtl"]);
   await see(teacher.getByRole("heading", { name: t.teacher.title }));
   const child = lang === "en" ? "Sami" : "سامي";
@@ -107,6 +131,7 @@ try {
     const [last] = (await mine("agent_runs")).slice(-1);
     assert.deepEqual([last.trigger, last.due], ["scheduled", "no_reply"]);
     log("Journey passed: silence handled by the scheduled check (" + await sources() + ")");
+    finished = true;
     process.exit(0);
   }
 
@@ -241,6 +266,7 @@ try {
     execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", join(dir, "list.txt"), "-vf", "fps=30,scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2:color=0xfff9fb,format=yuv420p", "-c:v", "libx264", "-crf", "20", video]);
     log("recorded " + video);
   }
+  finished = true;
   log(`Journey passed: ${lang}/${scenario} (${await sources()})`);
 } finally {
   await close();

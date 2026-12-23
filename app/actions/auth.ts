@@ -91,7 +91,7 @@ export async function demoSignIn(formData: FormData): Promise<void> {
   const agent = formData.get("next") === "agent" && skillAgentEnabled();
   const email = agent ? (role === "teacher" ? AGENT_DEMO.teacher : AGENT_DEMO.parent) : DEMO_ACCOUNTS[role]();
   const { error } = await supabase.auth.signInWithPassword({ email, password });
-  if (error) redirect("/login?error=demo");
+  if (error) redirect(agent ? `/demo?error=${role}` : "/login?error=demo");
 
   // صفحة عرض الوكيل ترسل next=agent. وجهتان ثابتتان فقط
   if (agent) redirect(role === "teacher" ? "/teacher/agent" : "/parent/skill");

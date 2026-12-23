@@ -28,6 +28,7 @@ await db.query("insert into student_skills(id,student_id,skill_key,name,definiti
 
 let actor = teacher, clients = 0, failure = "", writes = 0;
 const refreshed = [], runs = [];
+let started = true;
 const unexpected = [];
 // Each operation gets the caller's RLS context, including concurrent requests.
 function query(uid, sql, args) {
@@ -87,7 +88,7 @@ function client() {
 }
 
 mock.module("../lib/supabase/server.ts", { namedExports: { createClient: client } });
-mock.module("../lib/agent/trigger.ts", { namedExports: { triggerAgent: async (...args) => { runs.push(args[3] + args[4]); } } });
+mock.module("../lib/agent/trigger.ts", { namedExports: { triggerAgent: async (...args) => { runs.push(args[3] + args[4]); return { runId: "run", limited: false, started }; } } });
 mock.module("next/headers", { namedExports: { headers: async () => new Headers() } });
 mock.module("next/navigation", { namedExports: { redirect: path => { throw Error("redirect " + path); } } });
 mock.module("next/cache", { namedExports: { revalidatePath: path => refreshed.push(path) } });
@@ -144,7 +145,14 @@ for (const status of ["unobserved","no_opportunity"]) {
 const all = await rows();
 assert.equal(all.length, 4);
 assert.equal(all.filter(r => r.environment === "home" && r.observer_id === parent).length, 3);
+// الوكيل لم يبدأ: الملاحظة محفوظة، والرد يقول ذلك، وإعادة الطلب نفسه لا تكررها
+started = false;
+const idle = { ...input, requestId: id(), independent: 3, prompted: 5 };
+assert.equal((await save(idle)).code, "agentIdle");
+started = true;
+assert.equal((await save(idle)).code, "saved");
+assert.equal((await rows()).length, 5);
 assert.deepEqual(unexpected, []);
-assert.equal(new Set(runs).size, 4); // حدث واحد لكل ملاحظة محفوظة
+assert.equal(new Set(runs).size, 5); // حدث واحد لكل ملاحظة محفوظة
 await db.close();
 console.log("Action + PGlite passed: auth, validation, RLS, concurrent replay, conflict, independent saves, errors and disabled feature");

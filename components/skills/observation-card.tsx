@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { LoaderCircle, Plus, X } from "lucide-react";
 import { saveSkillObservation } from "@/app/actions/skill-observations";
+import { Failure, SlowNotice } from "@/components/skills/failure";
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
 import { Input, Select, Textarea } from "@/components/ui/input";
@@ -144,11 +145,10 @@ export function ObservationCard({ studentSkillId, environment, lang }: { student
       </label>
 
       {result && (
-        <p role={result.ok ? "status" : "alert"} data-testid="save-result"
-          className={result.ok ? "rounded-xl bg-success-soft p-3 text-success-ink" : "rounded-xl bg-gentle-red-soft p-3 text-gentle-red-ink"}>
-          {result.message}
-        </p>
+        result.ok ? <p role="status" data-testid="save-result" className="rounded-xl bg-success-soft p-3 text-success-ink">{result.message}</p>
+          : <Failure testId="save-result" text={result.message} lang={lang} onRetry={valid && !pending ? save : undefined} />
       )}
+      {pending && <SlowNotice lang={lang} />}
       <Button type="submit" className="w-full sm:w-auto" disabled={!valid || pending} aria-busy={pending}>
         {pending && <LoaderCircle className="h-5 w-5 animate-spin" aria-hidden />}
         {pending ? t.saving : t.save}

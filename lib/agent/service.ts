@@ -7,6 +7,8 @@ import { forecast, measure, type Forecast, toTotals, weekEnding, type Measure, t
 import type { SkillText } from "@/lib/skills/catalog";
 import type { Outcome } from "@/lib/skills/outcome";
 import { budgetedModel } from "./budget";
+import { AGENT_DEMO } from "./demo-accounts";
+import { limitedModel } from "./demo-quota";
 import { runAgent, type Memory, type Metrics, type RunSource, type Source, type Step, type Trigger } from "./core";
 import { geminiModel, mockModel, type Model } from "./model";
 import { NO_REPLY_DAYS, type Answer, type Bi, type Change } from "./rules";
@@ -61,8 +63,10 @@ export async function loadPlans(db: SupabaseClient, skillId: string): Promise<Pl
     .order("created_at", { ascending: false }).limit(10)) ?? []) as unknown as PlanRow[];
 }
 export async function loadRuns(db: SupabaseClient, skillId: string, limit = 10): Promise<RunRow[]> {
-  return (must(await db.from("agent_runs").select(RUN_COLUMNS).eq("student_skill_id", skillId)
-    .order("created_at", { ascending: false }).limit(limit)) ?? []) as unknown as RunRow[];
+  return ((must(await db.from("agent_runs").select(RUN_COLUMNS).eq("student_skill_id", skillId)
+    .order("created_at", { ascending: false }).limit(limit)) ?? []) as unknown as RunRow[])
+    // خادم توقف في منتصف تشغيل: يظهر متوقفًا مع زر إعادة، ولا يبقى «يعمل الآن» إلى الأبد
+    .map(r => r.status === "running" && !within(r.started_at, STALE_MS) ? { ...r, status: "failed" as const } : r);
 }
 
 /** أيام المتابعة تبدأ بعد يوم التفعيل، فلا تختلط بقياس ما قبل التجربة. */
@@ -125,11 +129,20 @@ export async function loadTeacherBoard(db: SupabaseClient): Promise<{ skills: Bo
 }
 
 type Actor = { id: string };
-export type SkillRef = SkillText & { id: string; goal_percent: number; student_id: string; students: { full_name: string; need_type: string } };
+export type SkillRef = SkillText & { id: string; goal_percent: number; student_id: string; students: { full_name: string; need_type: string; school_id: string | null } };
 /** RLS هي التي تقرر إن كانت المهارة تخص صاحب الجلسة. */
 export async function authorizeSkill(db: SupabaseClient, skillId: string): Promise<SkillRef | null> {
-  return must(await db.from("student_skills").select("id, skill_key, name, definition, goal_percent, student_id, students!inner(full_name, need_type)")
+  return must(await db.from("student_skills").select("id, skill_key, name, definition, goal_percent, student_id, students!inner(full_name, need_type, school_id)")
     .eq("id", skillId).eq("is_active", true).maybeSingle<SkillRef>());
+}
+
+/** آخر تشغيل إن توقف، بمفتاحه الأصلي كي تعيده startRun نفسه لا تشغيلًا ثانيًا. */
+export async function failedRun(admin: SupabaseClient, skillId: string): Promise<{ trigger: Trigger; key: string } | null> {
+  const [last] = await loadRuns(admin, skillId, 1);
+  if (last?.status !== "failed") return null;
+  const { input_key } = must(await admin.from("agent_runs").select("input_key").eq("id", last.id).single<{ input_key: string }>())!;
+  const at = input_key.indexOf(":");
+  return { trigger: input_key.slice(0, at) as Trigger, key: input_key.slice(at + 1) };
 }
 
 export type Started = { runId: string | null; limited?: boolean; execute?: () => Promise<void> };
@@ -182,6 +195,7 @@ export async function startRun(db: SupabaseClient, admin: SupabaseClient, actor:
 async function execute(db: SupabaseClient, admin: SupabaseClient, skill: SkillRef, runId: string, trigger: Trigger, scheduled: boolean) {
   const update = (values: Record<string, unknown>) => admin.from("agent_runs").update(values).eq("id", runId).eq("status", "running");
   // كتابة الخطوات متسلسلة ولا تؤخر التنفيذ
+  const base = currentModel(), model = base && skill.students.school_id === AGENT_DEMO.school.id ? limitedModel(base, admin) : base;
   let writes: Promise<unknown> = Promise.resolve();
   try {
     const plansNow = loadPlans(admin, skill.id);
@@ -215,7 +229,7 @@ async function execute(db: SupabaseClient, admin: SupabaseClient, skill: SkillRe
     const result = await runAgent(trigger, {
       readTotals: () => totals, loadMemory,
       search: q => retrieveKnowledge(db, q, skill.students.need_type, 2),
-      model: currentModel(), skill, goal: skill.goal_percent, names: [skill.students.full_name],
+      model, skill, goal: skill.goal_percent, names: [skill.students.full_name],
       onStep: (_, steps) => { writes = writes.then(() => update({ steps }), () => {}); },
     });
     await writes;

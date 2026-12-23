@@ -16,6 +16,10 @@ if (mode === "due") {
   const found = await db.from("student_skills").select("id, students!inner(full_name, teacher_id, school_id)").eq("is_active", true).eq("students.full_name", "سامي").eq("students.school_id", "a9e27000-0000-4000-8000-000000000001").single();
   assert.equal(found.error, null);
   skill = found.data.id;
+  // يوم عادي: المهمة تعيد العرض أولًا، فلا يبقى ما تركه زائر
+  await db.from("audit_log").delete().eq("action", "demo.reset");
+  const first = await (await get(`Bearer ${process.env.CRON_SECRET}`)).json();
+  assert.deepEqual([first.demo, first.due], ["reset", 0]);
   // ملاحظة المدرسة الناقصة في بداية العرض، ليكفي القياس
   const old = await db.from("skill_observations").select("*").eq("student_skill_id", skill).eq("environment", "school").limit(1).single();
   const { observer_id, environment, context, simulated } = old.data;
@@ -32,6 +36,7 @@ if (mode === "no-schema") assert.deepEqual(body, { error: "failed" });
 else if (mode === "disabled") assert.deepEqual(body, { skipped: "disabled" });
 else assert.deepEqual([typeof body.checked, body.left], ["number", 0]);
 if (mode === "due") {
+  assert.equal(body.demo, "wait"); // أعيد العرض قبل أقل من دقيقة، فبقي السؤال في مكانه
   assert.deepEqual([body.due, body.ran], [1, 1]);
   const { data: [run] } = await db.from("agent_runs").select("trigger, due, status").eq("student_skill_id", skill).order("created_at", { ascending: false }).limit(1);
   assert.deepEqual(run, { trigger: "scheduled", due: "no_reply", status: "drafted" });

@@ -145,6 +145,13 @@ async function askModel<T>(rec: Recorder, model: Model | null, request: ModelReq
       const ms = performance.now() - at;
       rec.metrics.model_ms.push(Math.round(ms));
       const status = statusOf(error);
+      // حد مدرسة العرض: لم يُرسل أي طلب، ولا فائدة من إعادة المحاولة
+      if ((error as Error)?.name === "DemoLimitError") {
+        rec.metrics.model_calls--;
+        rec.metrics.model_ms.pop();
+        rec.add("ask_model", { outcome: "demo_limit" }, 0, false);
+        break;
+      }
       const outcome = (error as Error)?.name === "TimeoutError" ? "timeout" : status === 429 ? "quota" : "error";
       rec.add("ask_model", { outcome, attempt }, ms, false);
       if (backup && isServiceFailure(error) && !extra) {

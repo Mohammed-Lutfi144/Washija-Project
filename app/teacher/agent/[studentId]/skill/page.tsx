@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { z } from "zod";
 import { BackLink } from "@/components/back-link";
 import { LangToggle } from "@/components/lang";
+import { LoadFailure } from "@/components/skills/failure";
 import { SkillForm, type CurrentSkill } from "@/components/skills/skill-form";
 import { Card } from "@/components/ui/card";
 import { skillAgentEnabled } from "@/lib/agent/enabled";
@@ -29,7 +30,7 @@ export default async function ChooseSkillPage({ params }: PageProps<"/teacher/ag
         <div className="min-w-0"><h1 className="text-2xl font-bold">{t.choose.title}</h1><p className="mt-1 text-muted">{t.choose.hint}</p></div>
         <LangToggle lang={lang} />
       </div>
-      {skill.error ? <Card><p className="text-muted">{t.loadError}</p></Card> : <SkillForm studentId={student.id} current={skill.data} lang={lang} />}
+      {skill.error ? <Card><LoadFailure lang={lang} /></Card> : <SkillForm studentId={student.id} current={skill.data} lang={lang} />}
     </div>
   );
 }

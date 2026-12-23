@@ -17,6 +17,7 @@ export async function loadAudit(supabase: SupabaseClient, opts: { limit?: number
   let q = supabase.from("audit_log").select("id, created_at, action, actor_id, school_id, meta").order("created_at", { ascending: false }).limit(opts.limit ?? 100);
   if (opts.schoolId) q = q.eq("school_id", opts.schoolId);
   if (opts.action) q = q.eq("action", opts.action);
+  else q = q.not("action", "like", "demo.%"); // عدّاد مدرسة العرض وإعاداتها ليست أفعال إدارة
   const { data: rows } = await q;
   const list = rows ?? [];
 

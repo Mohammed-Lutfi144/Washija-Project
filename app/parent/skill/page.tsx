@@ -2,8 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { LangToggle } from "@/components/lang";
+import { DemoBar } from "@/components/skills/demo-bar";
 import { SkillPanel } from "@/components/skills/skill-panel";
-import { skillAgentEnabled } from "@/lib/agent/enabled";
+import { demoTools, skillAgentEnabled } from "@/lib/agent/enabled";
 import { requireRole } from "@/lib/auth";
 import { dict, nameIn } from "@/lib/i18n";
 import { getLang } from "@/lib/i18n/server";
@@ -28,6 +29,7 @@ export default async function FamilySkillPage({ searchParams }: PageProps<"/pare
         <div className="min-w-0"><p className="text-sm text-muted">{t.family.hello(nameIn(profile.full_name, lang))}</p><h1 className="text-2xl font-bold">{t.family.title} · {nameIn(child.full_name, lang)}</h1></div>
         <LangToggle lang={lang} />
       </div>
+      {demoTools(profile) && <DemoBar lang={lang} to="/parent/skill" />}
       {children.length > 1 && (
         <nav aria-label={t.family.children} className="flex flex-wrap gap-2">
           {children.map(c => (

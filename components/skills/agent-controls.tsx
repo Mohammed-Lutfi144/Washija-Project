@@ -4,15 +4,16 @@ import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { CalendarClock, FastForward, LoaderCircle } from "lucide-react";
 import {
-  advanceDemoTime, answerSkillQuestion, decideSkillPlan, reviseSkillPlan, runDemoScan, runSkillAgent, type AgentActionResult,
+  advanceDemoTime, answerSkillQuestion, decideSkillPlan, retrySkillAgent, reviseSkillPlan, runDemoScan, runSkillAgent, type AgentActionResult,
 } from "@/app/actions/skill-agent";
+import { Failure, SlowNotice } from "@/components/skills/failure";
 import { Button, type ButtonVariant } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/input";
 import { ANSWER_KEYS } from "@/lib/agent/rules";
 import { dict, type Lang } from "@/lib/i18n";
 
 function useAction(lang: Lang) {
-  const [problem, setProblem] = useState<string | null>(null);
+  const [problem, setProblem] = useState<{ text: string; retry?: () => void } | null>(null);
   const [pending, start] = useTransition();
   const t = dict(lang).messages;
   const run = (action: () => Promise<AgentActionResult>, done?: () => void) => {
@@ -22,13 +23,13 @@ function useAction(lang: Lang) {
       try {
         const res = await action();
         if (res.ok) done?.();
-        else setProblem(t[res.code]);
+        else setProblem({ text: t[res.code], retry: res.code === "off" || res.code === "invalid" || res.code === "stale" ? undefined : () => run(action, done) });
       } catch {
-        setProblem(t.network);
+        setProblem({ text: t.network, retry: () => run(action, done) });
       }
     });
   };
-  const notice = problem && <p role="alert" data-testid="agent-error" className="rounded-xl bg-gentle-red-soft p-3 text-gentle-red-ink">{problem}</p>;
+  const notice = pending ? <SlowNotice lang={lang} /> : problem && <Failure text={problem.text} lang={lang} onRetry={problem.retry} />;
   return { run, pending, notice };
 }
 
@@ -58,6 +59,14 @@ export function RunAgentButton({ skillId, lang, reviewed = false }: { skillId: s
       </Button>
     </div>
   );
+}
+
+/** تشغيل توقف في منتصفه: رسالة، وزر يعيد الحدث نفسه. */
+export function StoppedRun({ skillId, lang }: { skillId: string; lang: Lang }) {
+  const { run, pending, notice } = useAction(lang);
+  const t = dict(lang);
+  if (notice || pending) return notice || <p role="status" className="text-muted">{t.teacher.working}</p>;
+  return <Failure testId="run-stopped" text={t.teacher.stopped} lang={lang} onRetry={() => run(() => retrySkillAgent(skillId))} />;
 }
 
 export function QuestionForm({ skillId, runId, lang }: { skillId: string; runId: string; lang: Lang }) {
@@ -196,20 +205,26 @@ export function DemoAdvance({ skillId, lang, kind }: { skillId: string; lang: La
 export function DemoScan({ lang }: { lang: Lang }) {
   const [pending, start] = useTransition();
   const [text, setText] = useState<string | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
   const t = dict(lang);
+  const scan = () => start(async () => {
+    setFailed(null);
+    setText(null);
+    try {
+      const res = await runDemoScan();
+      if (res.ok) setText(t.teacher.scanned(res.checked, res.ran));
+      else setFailed(t.messages[res.code === "failed" ? "scanFailed" : res.code]);
+    } catch {
+      setFailed(t.messages.network);
+    }
+  });
   return (
     <div className="space-y-2 rounded-xl border border-dashed border-warning p-3">
       <p className="text-sm text-warning-ink">{t.teacher.demo} · {t.teacher.scanHint}</p>
-      <Button variant="secondary" disabled={pending} aria-busy={pending} className="h-auto min-h-12 py-2" onClick={() => start(async () => {
-        try {
-          const res = await runDemoScan();
-          setText(res.ok ? t.teacher.scanned(res.checked, res.ran) : t.messages[res.code]);
-        } catch {
-          setText(t.messages.network);
-        }
-      })}>
+      <Button variant="secondary" disabled={pending} aria-busy={pending} className="h-auto min-h-12 py-2" onClick={scan}>
         {pending ? <LoaderCircle className="h-5 w-5 animate-spin" aria-hidden /> : <CalendarClock className="h-5 w-5" aria-hidden />}{t.teacher.scan}
       </Button>
+      {pending ? <SlowNotice lang={lang} ms={25_000} /> : failed && <Failure testId="scan-error" text={failed} lang={lang} onRetry={scan} />}
       {text && <p role="status" data-testid="scan-result" className="text-sm">{text}</p>}
     </div>
   );

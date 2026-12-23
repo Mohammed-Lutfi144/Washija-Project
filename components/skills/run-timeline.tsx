@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import {
   BookOpen, Calculator, CircleHelp, Database, GitCompareArrows, History, LoaderCircle, MessageSquareText, ShieldCheck, Sparkles, type LucideIcon,
 } from "lucide-react";
+import { Failure } from "@/components/skills/failure";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import type { StepTool } from "@/lib/agent/core";
 import type { RunRow, RunStatus } from "@/lib/agent/service";
@@ -54,19 +55,25 @@ export function RunTimeline({ run, lang, animated = false }: { run: SlimRun; lan
   );
 }
 
+/** إخفاقات متتالية قبل أن نخبر المستخدم أن التحديث توقف. */
+const MAX_MISSES = 4;
+
 /** نبض الصفحة المفتوحة: يعرض الخطوات أثناء التنفيذ، ويحدّث الصفحة عند تغيّر الحالة. الأسرة لا تصلها خطوات. */
 export function AgentPulse({ skillId, v, run, lang }: { skillId: string; v: string; run: SlimRun | null; lang: Lang }) {
   const router = useRouter();
   const [first] = useState({ id: run?.id, live: run?.status === "running" });
   const [seen, setSeen] = useState<SlimRun | null>(null);
+  const [offline, setOffline] = useState(false);
   const busy = run?.status === "running";
   useEffect(() => {
-    let stopped = false, live = busy, timer: ReturnType<typeof setTimeout>;
+    let stopped = false, live = busy, misses = 0, timer: ReturnType<typeof setTimeout>;
     const tick = async () => {
       if (document.visibilityState === "visible") {
         try {
           const res = await fetch(`/api/agent/pulse?skill=${skillId}`, { cache: "no-store" });
           if (stopped) return;
+          // 429 يعني أن الخادم يعمل، والمحاولة التالية تكفي. انتهاء الجلسة لا تصلحه إعادة النبض
+          misses = res.ok || res.status === 429 ? 0 : res.status === 401 ? MAX_MISSES : misses + 1;
           if (res.ok) {
             const pulse = (await res.json()) as { v: string; run: SlimRun | null };
             if (stopped) return;
@@ -74,7 +81,11 @@ export function AgentPulse({ skillId, v, run, lang }: { skillId: string; v: stri
             setSeen(pulse.run);
             if (pulse.v !== v && !live) router.refresh();
           }
-        } catch { /* المحاولة التالية تكفي */ }
+        } catch {
+          misses++;
+        }
+        if (stopped) return;
+        setOffline(misses >= MAX_MISSES);
       }
       if (!stopped) timer = setTimeout(tick, live ? 600 : 3_000);
     };
@@ -82,5 +93,6 @@ export function AgentPulse({ skillId, v, run, lang }: { skillId: string; v: stri
     return () => { stopped = true; clearTimeout(timer); };
   }, [skillId, v, busy, router]);
   const current = seen && (!run || seen.created_at > run.created_at || (seen.id === run.id && seen.steps.length >= run.steps.length)) ? seen : run;
-  return current ? <RunTimeline run={current} lang={lang} animated={first.live || current.id !== first.id} /> : null;
+  const notice = offline && <Failure testId="pulse-offline" text={dict(lang).messages.offline} lang={lang} onRetry={() => window.location.reload()} />;
+  return <>{notice}{current && <RunTimeline run={current} lang={lang} animated={first.live || current.id !== first.id} />}</>;
 }

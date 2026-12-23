@@ -5,6 +5,8 @@ import { UserRound } from "lucide-react";
 import { BackLink } from "@/components/back-link";
 import { LangToggle } from "@/components/lang";
 import { DemoScan, KeepFresh } from "@/components/skills/agent-controls";
+import { DemoBar } from "@/components/skills/demo-bar";
+import { LoadFailure } from "@/components/skills/failure";
 import { PlanReview, slimRun } from "@/components/skills/agent-section";
 import { RunTimeline } from "@/components/skills/run-timeline";
 import { Badge } from "@/components/ui/badge";
@@ -30,7 +32,7 @@ export default async function AgentBoard() {
   if (!skillAgentEnabled()) notFound();
   const t = dict(lang), today = todayISO();
   const board = await loadTeacherBoard(await createClient()).catch(() => null);
-  if (!board) return <Card><p className="text-muted">{t.loadError}</p></Card>;
+  if (!board) return <Card><LoadFailure lang={lang} /></Card>;
 
   const skills = board.skills.map(s => ({ ...s, name: nameIn(s.student.full_name, lang), latest: s.runs[0], due: dueTrigger(s.plans, s.runs), open: s.plans.find(p => ["draft", "family_accepted", "revision_requested"].includes(p.status)) }));
   const runs = skills.flatMap(s => s.runs.filter(r => todayISO(new Date(r.created_at)) === today).map(r => ({ r, s }))).sort((a, b) => b.r.created_at.localeCompare(a.r.created_at));
@@ -49,7 +51,7 @@ export default async function AgentBoard() {
         {stats.map(([label, n]) => <div key={label} className="flex flex-col-reverse justify-end rounded-2xl border border-border bg-surface p-3 sm:p-4"><dt className="text-xs text-muted sm:text-sm">{label}</dt><dd className="text-2xl font-bold tabular-nums">{n}</dd></div>)}
       </dl>
 
-      {demoTools(profile) && <div className="mt-4"><DemoScan lang={lang} /></div>}
+      {demoTools(profile) && <div className="mt-4 space-y-3"><DemoBar lang={lang} to="/teacher/agent" /><DemoScan lang={lang} /></div>}
 
       <div className="mt-6 grid items-start gap-6 lg:grid-cols-2">
         <div className="min-w-0 space-y-6">

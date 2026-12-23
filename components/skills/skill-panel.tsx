@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { FamilyAgent, TeacherAgent } from "@/components/skills/agent-section";
+import { LoadFailure } from "@/components/skills/failure";
 import { GapCard } from "@/components/skills/gap-card";
 import { ObservationCard } from "@/components/skills/observation-card";
 import { buttonClasses } from "@/components/ui/button";
@@ -31,7 +32,7 @@ export async function SkillPanel({ studentId, observerId, environment, lang, dem
   if (card?.state === "unassigned" && environment === "school") {
     return <Card className="space-y-4"><p className="text-muted">{t.choose.none}</p><Link href={`/teacher/agent/${studentId}/skill`} className={buttonClasses()}>{t.choose.assign}</Link></Card>;
   }
-  if (card?.state !== "ready") return <Card><p className="text-muted">{card?.state === "error" ? t.loadError : t.family.none}</p></Card>;
+  if (card?.state !== "ready") return <Card>{card?.state === "error" ? <LoadFailure lang={lang} /> : <p className="text-muted">{t.family.none}</p>}</Card>;
   const { skill, last } = card, home = environment === "home";
   const [state, question] = await Promise.all([
     loadSkillState(db, skill.id).catch(() => null),
@@ -54,7 +55,7 @@ export async function SkillPanel({ studentId, observerId, environment, lang, dem
     </Card>
   );
   const gap = measured && <GapCard m={state.current} trial={state.trial} forecast={state.forecast} goal={skill.goal_percent} lang={lang} />;
-  if (!state) return <div className="space-y-4">{record}<Card><p className="text-muted">{t.loadError}</p></Card></div>;
+  if (!state) return <div className="space-y-4">{record}<Card><LoadFailure lang={lang} /></Card></div>;
   if (home) return <div className="space-y-4"><FamilyAgent skillId={skill.id} state={state} question={(question?.data as FamilyQuestion[] | null)?.[0] ?? null} lang={lang} />{record}{gap}</div>;
   return (
     <div className="grid items-start gap-4 lg:grid-cols-2">

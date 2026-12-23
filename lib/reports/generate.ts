@@ -1,5 +1,6 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { demoGuard } from "@/lib/agent/demo-quota";
 import { AIError, callJSON } from "@/lib/ai/gemini";
 import { buildReportPrompt } from "@/lib/ai/prompts/report";
 import { reportSchema } from "@/lib/ai/schemas";
@@ -16,7 +17,7 @@ type LogForReport = {
   behavior_notes: string;
   strengths_today: string | null;
   teacher_notes: string | null;
-  students: { full_name: string; birth_date: string; need_type: string; communication_mode: string | null; interests: string | null };
+  students: { full_name: string; birth_date: string; need_type: string; communication_mode: string | null; interests: string | null; school_id: string | null };
   home_activities: { title: string; goal: string | null; instructions: string; duration_minutes: number | null }[];
 };
 
@@ -29,7 +30,7 @@ export async function generateReportForLog(supabase: SupabaseClient, logId: stri
   const { data: log } = await supabase
     .from("daily_logs")
     .select(
-      "id, student_id, learned_today, behavior_notes, strengths_today, teacher_notes, students(full_name, birth_date, need_type, communication_mode, interests), home_activities(title, goal, instructions, duration_minutes)",
+      "id, student_id, learned_today, behavior_notes, strengths_today, teacher_notes, students(full_name, birth_date, need_type, communication_mode, interests, school_id), home_activities(title, goal, instructions, duration_minutes)",
     )
     .eq("id", logId)
     .maybeSingle<LogForReport>();
@@ -55,7 +56,7 @@ export async function generateReportForLog(supabase: SupabaseClient, logId: stri
         activity,
       }),
       reportSchema,
-      { temperature: 0.35 },
+      { temperature: 0.35, before: demoGuard(s.school_id) },
     );
     // المدة والعنوان من المعلم مصدر الحقيقة؛ لا نسمح للنموذج بتغييرهما
     if (activity) {

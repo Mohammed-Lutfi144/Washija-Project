@@ -1,7 +1,7 @@
 // القاعدة الحالية للموقع: نسخة احتياطية، وتطبيق 0010–0012، والتراجع عنها. يتطلب Docker وموافقة صريحة.
 // node scripts/live-db.mjs check | backup | verify <ملف> | apply <ملف النسخة> | rollback     --ref=<معرّف المشروع>
 // demo-reset و demo-test: بيانات عرض الوكيل واختبار العزل، في مدرسة العرض وحدها.
-// demo-journey <ar|en> <main|reject|concern|silence> --base=https://washijah.vercel.app [--shots=<مجلد>]: الرحلة في المتصفح على الموقع نفسه، بعد إعادة ضبط بيانات العرض.
+// demo-journey <ar|en> <main|reject|concern|silence> --base=https://washijah.vercel.app [--shots=<مجلد>] [--restart]: الرحلة في المتصفح على الموقع نفسه، بعد إعادة ضبط بيانات العرض (بالزر مع --restart).
 // --local يجرّب الخطوات نفسها على Supabase المحلي. لا يطبع كلمة المرور ولا أي بيانات.
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, statSync } from "node:fs";
@@ -69,7 +69,7 @@ else if (action === "backup") {
   const value = name => args.find(a => a.startsWith(`--${name}=`))?.slice(name.length + 3);
   const base = action === "demo-journey" ? new URL(value("base") ?? stop("Pass --base=<site url>")) : null;
   const words = args.filter(a => !a.startsWith("--")).slice(1);
-  const script = action === "demo-reset" ? ["scripts/skill-demo.ts", "--baseline"] : base ? ["scripts/test-skill-journey.mjs", ...words, ...(value("shots") ? ["--shots", value("shots")] : [])] : ["scripts/test-agent-service.ts"];
+  const script = action === "demo-reset" ? ["scripts/skill-demo.ts", "--baseline", ...(args.includes("--accounts") ? ["--accounts"] : [])] : base ? ["scripts/test-skill-journey.mjs", ...words, ...(args.includes("--restart") ? ["--restart"] : []), ...(value("shots") ? ["--shots", value("shots")] : [])] : ["scripts/test-agent-service.ts"];
   const vars = Object.fromEntries(["NEXT_PUBLIC_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_ANON_KEY", "SUPABASE_SERVICE_ROLE_KEY", "DEMO_PASSWORD"].map(k => [k, env[k]]));
   const r = spawnSync(process.execPath, ["--conditions=react-server", "--import", "tsx", ...script], { stdio: "inherit", env: { ...process.env, ...vars, LIVE_DB_CONFIRMED_HOST: new URL(env.NEXT_PUBLIC_SUPABASE_URL).hostname, ...(base ? { SKILL_BASE_URL: base.origin, SITE_CONFIRMED_HOST: base.hostname } : {}) } });
   process.exit(r.status ?? 1);

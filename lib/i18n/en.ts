@@ -21,7 +21,7 @@ function stepText(tool: StepTool, d: D): { input: string; result: string } {
     case "calculate_gap": return { input: `School ${pct(d.school)} · home ${pct(d.home)}`, result: d.points === null ? "No gap can be calculated" : `${d.points}-point gap${d.enough ? "" : ", not enough data"}` };
     case "scan_note": return { input: s(d.notes, "written note"), result: d.concern ? "Concern found: goes to the teacher" : d.withheld ? "Suspicious text kept from the model" : "No concern found" };
     case "search_knowledge": return { input: "Guidance for this skill", result: d.hits ? s(d.hits, "reference") : "No references" };
-    case "ask_model": return { input: d.attempt ? `Attempt ${d.attempt}` : "Model", result: ({ ok: "Structured suggestion received", timeout: "Timed out", quota: "Quota used up", unavailable: "Unavailable, rules take over" } as Record<string, string>)[String(d.outcome)] ?? "Service error" };
+    case "ask_model": return { input: d.attempt ? `Attempt ${d.attempt}` : "Model", result: ({ ok: "Structured suggestion received", timeout: "Timed out", quota: "Quota used up", demo_limit: "The demo reached today's limit, fallback rules take over", unavailable: "Unavailable, rules take over" } as Record<string, string>)[String(d.outcome)] ?? "Service error" };
     case "check_output": return { input: "Safety rules and allowed changes", result: d.passed ? "Accepted" : "Rejected, does not meet the rules" };
     case "compare_trial": return { input: "Before and after, each place separately", result: `${env[d.target as ObservationEnvironment]} ${d.target_before}% to ${d.target_after}%, other place ${d.other_before}% to ${d.other_after}%` };
     case "decide": return { input: "Everything above", result:
@@ -48,6 +48,9 @@ export const en: typeof ar = {
     title: "Skill Generalization Agent", tagline: "Helps your child use at home what they've mastered at school", cta: "Try the Skill Agent",
     intro: "A child asks for help on their own at school, but not at home. The agent notices the gap, asks the family, and suggests one change. Nothing starts until both sides approve.",
     teacher: "Enter as teacher", parent: "Enter as family", entering: "Signing in…", note: "All names and numbers here are fictional.",
+    restart: "Restart demo", restarting: "Restarting the demo…", restarted: "The demo is back at the start.", midway: "This is a shared demo. Press \"Restart demo\".",
+    wait: n => `The demo was restarted a moment ago. You can restart it again in ${s(n, "second")}.`, restartFailed: "Could not restart the demo. Please try again.",
+    signInFailed: "Could not sign in to the demo. Please try again.",
   },
   status: { draft: "Waiting for the teacher", teacher_approved: "Waiting for the family", family_accepted: "Both sides approved", active: "Trial running", rejected: "Rejected", revision_requested: "Family asked for a change", completed: "Completed" },
   run: {
@@ -88,7 +91,7 @@ export const en: typeof ar = {
     title: "What the agent did today", none: "The agent has not run today. It starts by itself when an observation is saved.", approvals: "Approval inbox", noApprovals: "Nothing is waiting for you.",
     attention: "Needs your attention", students: "Students and skills", open: "Open", runs: "Runs", questions: "Family questions", pending: "Waiting for you", runsList: "Today's runs", noStudents: "Add your students first.",
     agent: "Skill Generalization Agent", waiting: "The question has been sent to the family. The agent continues by itself after they answer.", analyze: "Run the agent now", reviewed: "I reviewed the note, continue", working: "The agent is working…",
-    idle: "The agent runs by itself after every observation.", handed: hands, waits,
+    idle: "The agent runs by itself after every observation.", stopped: "The agent stopped before it finished. Nothing you recorded was lost.", handed: hands, waits,
     demo: "Demo mode", scan: "Run the scheduled check", scanHint: "It runs by itself once a day, with no page open.", scanned: (n, ran) => `${s(n, "skill")} checked, the agent ran for ${ran}.`,
     due: { family_answer: "An answer is waiting", no_reply: "No reply from the family for three days", review_due: "Review date reached", trial_ended: "Trial time ended" }, dueNote: d => `${d}. The next scheduled check will handle it.`, silence: "Three days without a reply",
     advance: "Demo mode · move time ahead", improved: "Next week: home improves", dropped: "Next week: school drops",
@@ -112,6 +115,7 @@ export const en: typeof ar = {
   messages: {
     saved: "Observation saved.", off: "This feature is not available.", failed: "Could not save. Your input is kept, please try again.", stale: "This changed since you opened the page. Check the current version.",
     limited: "Too many requests in one minute. Wait a moment and try again.", invalid: "Check your input.", conflict: "An earlier request was saved with different data. Review before saving a new one.", network: "Connection failed. Your input is kept, please try again.",
+    scanFailed: "The check could not run. Please try again.", agentIdle: "Your entry was saved, but the agent did not start. Please try again.", slow: "This is taking longer than usual. Wait a moment or try again.", offline: "Live updates stopped. Try again to see the latest state.",
   },
-  loadError: "Could not load the data. Refresh the page in a moment.",
+  loadError: "Could not load the data.", pageError: "Something went wrong while opening the page.", retry: "Try again",
 };

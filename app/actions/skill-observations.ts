@@ -43,7 +43,7 @@ export async function saveSkillObservation(input: unknown) {
     note: value.note?.trim() || null,
   };
 
-  let studentId: string;
+  let studentId: string, started: boolean;
   try {
     const db = await createClient();
     // RLS checks current assignment and school on both the read and the insert.
@@ -67,11 +67,12 @@ export async function saveSkillObservation(input: unknown) {
       }
     }
     // الحدث نفسه: معرّف الطلب يمنع تشغيل الوكيل مرتين لملاحظة واحدة
-    await triggerAgent(db, profile, value.studentSkillId, "observation", value.requestId);
+    ({ started } = await triggerAgent(db, profile, value.studentSkillId, "observation", value.requestId));
   } catch {
     return failed;
   }
 
   revalidatePath(environment === "school" ? `/teacher/agent/${studentId}` : "/parent/skill");
+  if (!started) return { ok: false, code: "agentIdle", message: "حُفظت الملاحظة، لكن الوكيل لم يبدأ العمل." } as const;
   return { ok: true, code: "saved", message: "تم حفظ الملاحظة." } as const;
 }

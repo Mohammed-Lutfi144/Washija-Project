@@ -1,5 +1,6 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { demoGuard } from "@/lib/agent/demo-quota";
 import { AIError, callJSON } from "@/lib/ai/gemini";
 import { buildPatternsPrompt, type PatternScope } from "@/lib/ai/prompts/patterns";
 import { patternsSchema, type PatternsOutput } from "@/lib/ai/schemas";
@@ -152,7 +153,7 @@ export async function analyzeScope(
   scope: PatternScope,
   today = todayISO(),
 ): Promise<ScopeResult> {
-  const { data: s } = await admin.from("students").select("full_name, need_type, enrollment_date").eq("id", studentId).single();
+  const { data: s } = await admin.from("students").select("full_name, need_type, enrollment_date, school_id").eq("id", studentId).single();
   if (!s) return { scope, status: "failed", logs: 0, reason: "student_not_found" };
 
   const p = periodFor(scope, today, s.enrollment_date);
@@ -192,7 +193,7 @@ export async function analyzeScope(
         existing: existing.map(({ id, category, title, status }) => ({ id, category, title, status })),
       }),
       patternsSchema,
-      { temperature: 0.3, timeoutMs: 60_000 },
+      { temperature: 0.3, timeoutMs: 60_000, before: demoGuard(s.school_id) },
     );
   } catch (err) {
     return { scope, status: "failed", logs: logs.length, reason: err instanceof AIError ? err.kind : "error" };
