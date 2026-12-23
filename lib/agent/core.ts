@@ -52,6 +52,8 @@ export const FIRST_CALL_TIMEOUT_MS = 8_000;
 /** سقف زمن النموذج في التشغيل كله، شاملًا الإعادة. بعده تعمل القواعد. */
 export const MODEL_BUDGET_MS = 20_000;
 export const MAX_MODEL_CALLS = 2;
+/** مهلة قصيرة قبل محاولة ثالثة وأخيرة، حين يكون النموذج الاحتياطي نفسه مزدحمًا. */
+export const BUSY_WAIT_MS = 1_000;
 export const MAX_STEPS = 12;
 
 export const targetEnvironment = (m: Measure): ObservationEnvironment => (m.gap.direction === "home" ? "school" : "home");
@@ -106,8 +108,8 @@ async function askModel<T>(rec: Recorder, model: Model | null, request: ModelReq
     return { ok: false };
   }
   const started = performance.now();
-  let feedback = "", backup = false;
-  for (let attempt = 1; attempt <= MAX_MODEL_CALLS; attempt++) {
+  let feedback = "", backup = false, extra = 0;
+  for (let attempt = 1; attempt <= MAX_MODEL_CALLS + extra; attempt++) {
     const left = MODEL_BUDGET_MS - (performance.now() - started);
     if (left < 2_000) break;
     const at = performance.now();
@@ -143,6 +145,11 @@ async function askModel<T>(rec: Recorder, model: Model | null, request: ModelReq
       const status = statusOf(error);
       const outcome = (error as Error)?.name === "TimeoutError" ? "timeout" : status === 429 ? "quota" : "error";
       rec.add("ask_model", { outcome, attempt }, ms, false);
+      if (backup && status && (status === 429 || status >= 500) && !extra) {
+        extra = 1;
+        clearTimeout(timer);
+        await new Promise(r => setTimeout(r, BUSY_WAIT_MS));
+      }
       backup = !!model.hasBackup && (!status || status === 429 || status >= 500);
       if (!backup && status && status < 500) break;
     } finally {
