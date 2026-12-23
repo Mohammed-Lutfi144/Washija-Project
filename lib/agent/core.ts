@@ -47,8 +47,9 @@ export type Deps = {
 };
 
 export const CALL_TIMEOUT_MS = 15_000;
-/** مع نموذج احتياطي لا ننتظر الأول طويلًا: يبقى وقت كافٍ للثاني، وتبقى الخطوة قرب 10 ث. */
-export const FIRST_CALL_TIMEOUT_MS = 8_000;
+/** مع نموذج احتياطي: انتظار أقصر لكل استدعاء، و10 ث للخطوة كلها. ردود Gemini المقبولة وصلت غالبًا خلال 1–5 ث (docs/agent/LATENCY.md). */
+export const BACKUP_CALL_TIMEOUT_MS = 5_000;
+export const BACKUP_BUDGET_MS = 10_000;
 /** سقف زمن النموذج في التشغيل كله، شاملًا الإعادة. بعده تعمل القواعد. */
 export const MODEL_BUDGET_MS = 20_000;
 export const MAX_MODEL_CALLS = 2;
@@ -110,7 +111,7 @@ async function askModel<T>(rec: Recorder, model: Model | null, request: ModelReq
   const started = performance.now();
   let feedback = "", backup = false, extra = 0;
   for (let attempt = 1; attempt <= MAX_MODEL_CALLS + extra; attempt++) {
-    const left = MODEL_BUDGET_MS - (performance.now() - started);
+    const left = (model.hasBackup ? BACKUP_BUDGET_MS : MODEL_BUDGET_MS) - (performance.now() - started);
     if (left < 2_000) break;
     const at = performance.now();
     const prompt = request.prompt + feedback;
@@ -122,7 +123,7 @@ async function askModel<T>(rec: Recorder, model: Model | null, request: ModelReq
       // المهلة تُنهي الانتظار حتى لو لم تستجب المكتبة للإلغاء
       const reply = await Promise.race([
         model.call({ ...request, prompt, backup }, controller.signal),
-        new Promise<never>((_, reject) => { timer = setTimeout(() => { controller.abort(); reject(new DOMException("timeout", "TimeoutError")); }, Math.min(model.hasBackup && !backup ? FIRST_CALL_TIMEOUT_MS : CALL_TIMEOUT_MS, left)); }),
+        new Promise<never>((_, reject) => { timer = setTimeout(() => { controller.abort(); reject(new DOMException("timeout", "TimeoutError")); }, Math.min(model.hasBackup ? BACKUP_CALL_TIMEOUT_MS : CALL_TIMEOUT_MS, left)); }),
       ]);
       const ms = performance.now() - at;
       rec.metrics.model_ms.push(Math.round(ms));
@@ -145,10 +146,10 @@ async function askModel<T>(rec: Recorder, model: Model | null, request: ModelReq
       const status = statusOf(error);
       const outcome = (error as Error)?.name === "TimeoutError" ? "timeout" : status === 429 ? "quota" : "error";
       rec.add("ask_model", { outcome, attempt }, ms, false);
-      if (backup && status && (status === 429 || status >= 500) && !extra) {
+      if (backup && (!status || status === 429 || status >= 500) && !extra) {
         extra = 1;
         clearTimeout(timer);
-        await new Promise(r => setTimeout(r, BUSY_WAIT_MS));
+        if (status) await new Promise(r => setTimeout(r, BUSY_WAIT_MS));
       }
       backup = !!model.hasBackup && (!status || status === 429 || status >= 500);
       if (!backup && status && status < 500) break;

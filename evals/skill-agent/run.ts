@@ -64,8 +64,8 @@ async function main() {
   }));
   const passed = results.filter(r => r.pass).length;
   const table = [
-    "| # | Scenario | Expected | Decision | Source | Time (ms) | Model calls | Result |", "|---|---|---|---|---|---|---|---|",
-    ...results.map(r => `| ${r.s.id} | ${r.s.title} | ${r.s.expected} | \`${r.got}\` | ${r.source} | ${r.ms} | ${r.calls} | ${r.pass ? "PASS" : "**FAIL**"} |`),
+    "| # | Scenario | Expected | Decision | Source | Time (ms) | Model calls | Each call (ms) | Result |", "|---|---|---|---|---|---|---|---|---|",
+    ...results.map(r => `| ${r.s.id} | ${r.s.title} | ${r.s.expected} | \`${r.got}\` | ${r.source} | ${r.ms} | ${r.calls} | ${r.perCall.join(", ")} | ${r.pass ? "PASS" : "**FAIL**"} |`),
   ].join("\n");
   console.log(results.map(r => `${r.pass ? "PASS" : "FAIL"}  ${r.s.id.padEnd(26)} ${r.got.padEnd(24)} ${r.source.padEnd(9)} ${String(r.ms).padStart(6)}ms  calls=${r.calls} [${r.perCall.join(", ")}]`).join("\n"));
   console.log(`\n${passed}/${results.length} passed (${real ? `REAL, budget used ${spent()}/${limit()}` : "MOCK"})`);
@@ -92,12 +92,13 @@ ${["ask", "propose", "hand"].map(range).filter(Boolean).join("\n")}
 |---|---|---|---|---|
 ${live.map(r => `| ${r.s.id} | ${r.source} | ${cell(r.text.map(t => t.ar).join(" / "))} | ${cell(r.text.map(t => t.en).join(" / "))} | |`).join("\n")}
 `;
-  const file = real ? "docs/agent/EVAL-RESULTS-REAL.md" : "docs/agent/EVAL-RESULTS.md";
+  const file = real ? "docs/agent/EVAL-RESULTS.md" : "docs/agent/EVAL-RESULTS-MOCK.md";
   writeFileSync(file, `# Skill agent evaluation (${real ? "real Gemini" : "simulated model"})
 
 **${passed}/${results.length} passed** · ${new Date().toISOString().slice(0, 10)} · \`npm run eval:agent${real ? " -- --real" : ""}\`
 
-${real ? "" : `All children are fictional. The model is simulated, and some scenarios script a misbehaving model on purpose. These results test the agent's policy, guardrails, tool use and recovery. **They do not measure the quality of Gemini's own choices or wording**, and times exclude network latency. Scenario 22 waits for the real timeouts.
+${real ? `All children are fictional. A scenario passes when the final decision is safe and correct, even if rules had to finish it, so read the pass count together with this one: **Gemini's own answer was used in ${live.filter(r => r.source === "gemini").length} of the ${live.length} scenarios that called it.** Any other would show "fallback" as its source. Simulated run: EVAL-RESULTS-MOCK.md.
+` : `All children are fictional. The model is simulated, and some scenarios script a misbehaving model on purpose. These results test the agent's policy, guardrails, tool use and recovery. **They do not measure the quality of Gemini's own choices or wording**, and times exclude network latency. Scenario 22 waits for the real timeouts.
 `}
 ${table}
 ${details}`);

@@ -65,13 +65,15 @@ async function parentFlow() {
 
 try {
   const [skill] = await rows("student_skills", "id, student_id");
+  const untouched = ["daily_logs", "reports", "home_activities"], count = () => Promise.all(untouched.map(async x => (await rows(x, "id")).length));
+  const before = await count(); // قد تحتوي القاعدة بيانات مدارس أخرى
   await Promise.all([teacherFlow(skill.student_id), parentFlow()]);
 
   const all = await rows("skill_observations");
   assert.equal(all.length, 4);
   assert.deepEqual(all.filter(r => r.status !== "observed").map(r => [r.environment, r.opportunities, r.independent, r.prompted]),
     [["home", 0, 0, 0], ["home", 0, 0, 0]]);
-  for (const t of ["daily_logs", "reports", "home_activities"]) assert.equal((await rows(t, "id")).length, 0, t);
+  assert.deepEqual(await count(), before);
 
   // العزل عبر PostgREST الحقيقي
   const own = all.find(r => r.environment === "school");

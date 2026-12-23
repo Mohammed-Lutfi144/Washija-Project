@@ -49,9 +49,9 @@ The model has one job in each run: propose a question or a plan. Code decides wh
 | Limit | Value |
 |---|---|
 | Steps in a run | 12 |
-| Model calls in a run | 2 |
-| Time for one call | 15 s |
-| Time for the model in one run | 20 s |
+| Model calls in a run | 2, plus 1 when the backup model is also busy |
+| Time for one call | 5 s |
+| Time for the model in one run | 10 s |
 | Runs per user per minute | 8 |
 | Scheduled check | Once a day, 3 runs at a time, stops before the 300 s function limit |
 

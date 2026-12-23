@@ -7,10 +7,11 @@ import { runAgent } from "../lib/agent/core";
 import { mockModel, type Model } from "../lib/agent/model";
 import { m } from "../evals/skill-agent/scenarios";
 
-async function run(first: number | "hang" | "bad", hasBackup = true, backupFailures = 0) {
+async function run(first: number | "hang" | "bad", hasBackup = true, backupFailures = 0, stuck = false) {
   const used: boolean[] = [];
   const model: Model = { source: "gemini", hasBackup, call: (r, signal) => {
     used.push(!!r.backup);
+    if (r.backup && stuck) return new Promise<never>(() => {});
     if (r.backup && backupFailures-- > 0) return Promise.reject(Object.assign(new Error("x"), { status: 503 }));
     if (r.backup) return mockModel().call(r, signal);
     if (first === "hang") return new Promise<never>(() => {});
@@ -21,7 +22,7 @@ async function run(first: number | "hang" | "bad", hasBackup = true, backupFailu
   return { used, source: r.source, ms: r.metrics.total_ms };
 }
 async function main() {
-  const [busy, quota, badRequest, rejected, noBackup, hang, bothOnce, bothDown] = await Promise.all([run(503), run(429), run(400), run("bad"), run(429, false), run("hang"), run(503, true, 1), run(503, true, 9)]);
+  const [busy, quota, badRequest, rejected, noBackup, hang, bothOnce, bothDown, allHang] = await Promise.all([run(503), run(429), run(400), run("bad"), run(429, false), run("hang"), run(503, true, 1), run(503, true, 9), run("hang", true, 0, true)]);
   assert.deepEqual([busy.used, busy.source], [[false, true], "gemini"]);
   assert.deepEqual([quota.used, quota.source], [[false, true], "gemini"]);
   assert.deepEqual([badRequest.used, badRequest.source], [[false], "fallback"]);
@@ -30,7 +31,9 @@ async function main() {
   assert.deepEqual([hang.used, hang.source], [[false, true], "gemini"]);
   assert.deepEqual([bothOnce.used, bothOnce.source], [[false, true, true], "gemini"]); // الاحتياطي مزدحم مرة
   assert.deepEqual([bothDown.used, bothDown.source], [[false, true, true], "fallback"]); // ثلاث محاولات ثم القواعد
-  assert(hang.ms < 10_000);
+  assert(hang.ms < 6_000);
+  assert.equal(allHang.source, "fallback");
+  assert(allHang.ms < 10_500, "step ceiling " + allHang.ms);
   console.log("Backup model passed");
 }
 main().catch(e => { console.error(e); process.exit(1); });
