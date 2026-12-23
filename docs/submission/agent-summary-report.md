@@ -24,7 +24,7 @@ The teacher chooses the skill for each student from a short list or writes one, 
 | Trial time ended | A week passes after the review date without enough observations |
 | Teacher's request | The teacher asks for a run |
 
-Saving an observation or answering a question starts the agent at once. A scheduled check runs once a day and finds the time-based cases, so the agent works even when nobody opens the app. These runs appear in the log as "Scheduled check", with the reason. The check has been tested locally by calling its protected address. It will run on the hosted schedule only after the branch is released.
+Saving an observation or answering a question starts the agent at once. A scheduled check runs once a day and finds the time-based cases, so the agent works even when nobody opens the app. These runs appear in the log as "Scheduled check", with the reason. On the live site, its protected address answers correctly and the demo button runs the same check. The first run on the daily schedule itself has not been observed yet.
 
 ## The loop
 
@@ -63,7 +63,7 @@ The agent remembers answered questions, rejected suggestions and finished trials
 
 ## Results so far
 
-All results use fictional data. The app and database ran on a local environment, and the calls to Gemini were real. Measured on 23 December 2026.
+All results use fictional data. The calls to Gemini were real. The evaluation and its timings come from a local environment, and the live-site row from https://washijah.vercel.app. Measured on 23 December 2026.
 
 | Check | Result |
 |---|---|
@@ -71,6 +71,7 @@ All results use fictional data. The app and database ran on a local environment,
 | Family question, real Gemini | 1.0 and 1.8 seconds (2 runs) |
 | Suggested plan in both languages, real Gemini | 0.9 to 2.9 seconds, median 2.1 (9 runs) |
 | Full journey in a phone-size browser, real Gemini | Passed in Arabic and English |
+| Full journey on the live site, phone size, real Gemini | Passed in Arabic and English, one complete run each, 5 model calls in total. The agent took 1.4 to 6.3 seconds per step that used the model |
 | Database isolation checks | All passed |
 | Longest wait when no model answers | About 10 seconds, then rules finish the decision |
 
