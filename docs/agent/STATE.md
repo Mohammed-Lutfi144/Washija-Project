@@ -23,5 +23,7 @@
 | `npm run demo:reset` | إعادة بيانات العرض إلى البداية (محلي فقط) |
 | `npm run eval:agent` | التقييم بالمحاكاة. مع `-- --real` ضمن الميزانية |
 | `npm run test:agent:e2e -- en main` | رحلة المتصفح |
+| `scripts/test-demo-reset.ts` | إعادة العرض وحد الاستدعاءات |
+| `scripts/test-skill-failures.mjs` | رسائل الفشل وأزرار الإعادة |
 
 الوكيل مفعّل دون متغيرات. للعرض المحلي بنموذج محاكى: `SKILL_AGENT_MODEL=mock`.

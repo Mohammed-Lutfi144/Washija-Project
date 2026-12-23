@@ -53,6 +53,8 @@ The model has one job in each run: propose a question or a plan. Code decides wh
 | Time for one call | 5 s |
 | Time for the model in one run | 10 s |
 | Runs per user per minute | 8 |
+| Model calls for the public demo school | 60 a day, then fixed rules |
+| Public demo restart | Once a minute, and once a day by itself |
 | Scheduled check | Once a day, 3 runs at a time, stops before the 300 s function limit |
 
 ## Data
