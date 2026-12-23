@@ -1,12 +1,15 @@
+import Link from "next/link";
 import { FamilyAgent, TeacherAgent } from "@/components/skills/agent-section";
 import { GapCard } from "@/components/skills/gap-card";
 import { ObservationCard } from "@/components/skills/observation-card";
+import { buttonClasses } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
 import type { FamilyQuestion } from "@/lib/agent/pulse";
 import { loadSkillState } from "@/lib/agent/service";
 import type { ObservationEnvironment } from "@/lib/contracts/agent";
 import { dict, formatDay, type Lang } from "@/lib/i18n";
-import { loadSkillCard, SKILL_KEY, type LastObservation } from "@/lib/skills/load-card";
+import { skillText } from "@/lib/skills/catalog";
+import { loadSkillCard, type LastObservation } from "@/lib/skills/load-card";
 import { createClient } from "@/lib/supabase/server";
 
 function LastSummary({ last, lang }: { last: LastObservation; lang: Lang }) {
@@ -25,22 +28,28 @@ export async function SkillPanel({ studentId, observerId, environment, lang }: {
   const db = await createClient();
   const t = dict(lang);
   const card = await loadSkillCard(db, studentId, observerId, environment);
+  if (card?.state === "unassigned" && environment === "school") {
+    return <Card className="space-y-4"><p className="text-muted">{t.choose.none}</p><Link href={`/teacher/agent/${studentId}/skill`} className={buttonClasses()}>{t.choose.assign}</Link></Card>;
+  }
   if (card?.state !== "ready") return <Card><p className="text-muted">{card?.state === "error" ? t.loadError : t.family.none}</p></Card>;
   const { skill, last } = card, home = environment === "home";
   const [state, question] = await Promise.all([
     loadSkillState(db, skill.id).catch(() => null),
     home ? db.rpc("skill_question", { p_skill: skill.id }) : null,
   ]);
-  const text = t.skill?.[SKILL_KEY] ?? skill;
+  const text = skillText(skill, lang);
   const measured = state && (!state.completed || state.trial || state.current.totals.school.opportunities + state.current.totals.home.opportunities > 0);
   const record = (
     <Card className="space-y-4">
-      <div><CardTitle>{text.name}</CardTitle><p className="mt-1 text-muted">{text.definition}</p></div>
+      <div><CardTitle dir="auto">{text.name}</CardTitle><p dir="auto" className="mt-1 text-muted">{text.definition}</p>
+        <p className="mt-2 text-sm font-medium">{t.choose.goalIs(skill.goal_percent)}{(home ? skill.home_place : skill.school_place) && <> · <span dir="auto">{home ? skill.home_place : skill.school_place}</span></>}</p>
+        {!home && <Link href={`/teacher/agent/${studentId}/skill`} className="mt-1 inline-flex min-h-11 items-center text-sm font-medium text-primary hover:underline">{t.choose.link}</Link>}
+      </div>
       {last && <LastSummary last={last} lang={lang} />}
       <ObservationCard studentSkillId={skill.id} environment={environment} lang={lang} />
     </Card>
   );
-  const gap = measured && <GapCard m={state.current} trial={state.trial} forecast={state.forecast} lang={lang} />;
+  const gap = measured && <GapCard m={state.current} trial={state.trial} forecast={state.forecast} goal={skill.goal_percent} lang={lang} />;
   if (!state) return <div className="space-y-4">{record}<Card><p className="text-muted">{t.loadError}</p></Card></div>;
   if (home) return <div className="space-y-4"><FamilyAgent skillId={skill.id} state={state} question={(question?.data as FamilyQuestion[] | null)?.[0] ?? null} lang={lang} />{record}{gap}</div>;
   return (

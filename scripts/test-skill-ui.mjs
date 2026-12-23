@@ -42,8 +42,8 @@ async function parentFlow() {
   await page.goto(BASE + "/parent/skill");
   await form(page).waitFor();
   const add = async (name, n) => { for (let i = 0; i < n; i++) await form(page).getByRole("button", { name, exact: true }).click(); };
-  await add("طلبها بنفسه", 3);
-  await add("طلبها بعد تذكير", 5);
+  await add("استخدمها بنفسه", 3);
+  await add("استخدمها بعد تذكير", 5);
   await add("لم يستخدم المهارة", 2);
   await form(page).locator("[name=context]").fill("اللعب بالمكعبات");
   await shot(page, "2.3-parent-form");
@@ -53,7 +53,7 @@ async function parentFlow() {
   await last(page).getByText("الفرص 10 · باستقلالية 3 · بعد تلميح 5 · لم تُستخدم المهارة 2").waitFor();
   for (const [chip, text] of [["لم تتح فرصة", "لم تتح فرصة. "], ["تعذّرت الملاحظة", "تعذّرت الملاحظة. "]]) {
     await form(page).getByRole("button", { name: chip }).click();
-    assert.equal(await form(page).getByRole("button", { name: "طلبها بنفسه", exact: true }).count(), 0);
+    assert.equal(await form(page).getByRole("button", { name: "استخدمها بنفسه", exact: true }).count(), 0);
     await form(page).locator("[name=context]").fill("اللعب");
     await saveButton(page).click();
     await saved(page);

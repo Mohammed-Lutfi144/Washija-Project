@@ -3,10 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { skillAgentEnabled } from "@/lib/agent/enabled";
 import type { ObservationEnvironment, ObservationStatus } from "@/lib/contracts/agent";
 
-/** المهارة المعروضة في النسخة الحالية: طلب المساعدة أثناء اللعب. */
-export const SKILL_KEY = "help";
-
-export type SkillRow = { id: string; student_id: string; name: string; definition: string };
+export type SkillRow = { id: string; student_id: string; skill_key: string; name: string; definition: string; goal_percent: number; school_place: string | null; home_place: string | null };
 export type LastObservation = {
   status: ObservationStatus;
   opportunities: number;
@@ -27,8 +24,8 @@ export async function loadSkillCard(
   db: SupabaseClient, studentId: string, observerId: string, environment: ObservationEnvironment,
 ): Promise<SkillCard | null> {
   if (!skillAgentEnabled()) return null;
-  const skill = await db.from("student_skills").select("id, student_id, name, definition")
-    .eq("student_id", studentId).eq("skill_key", SKILL_KEY).eq("is_active", true).maybeSingle<SkillRow>();
+  const skill = await db.from("student_skills").select("id, student_id, skill_key, name, definition, goal_percent, school_place, home_place")
+    .eq("student_id", studentId).eq("is_active", true).maybeSingle<SkillRow>();
   if (skill.error) return { state: "error" };
   if (!skill.data) return { state: "unassigned" };
   const last = await db.from("skill_observations")

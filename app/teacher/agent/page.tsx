@@ -13,6 +13,7 @@ import type { HandReason } from "@/lib/agent/core";
 import { skillAgentEnabled } from "@/lib/agent/enabled";
 import { dueTrigger, loadTeacherBoard, skillDemoMode, type RunStatus } from "@/lib/agent/service";
 import { requireRole } from "@/lib/auth";
+import { skillText } from "@/lib/skills/catalog";
 import { todayISO } from "@/lib/dates";
 import { dict, formatDay, formatTime, nameIn } from "@/lib/i18n";
 import { getLang } from "@/lib/i18n/server";
@@ -31,7 +32,7 @@ export default async function AgentBoard() {
   const board = await loadTeacherBoard(await createClient()).catch(() => null);
   if (!board) return <Card><p className="text-muted">{t.loadError}</p></Card>;
 
-  const skills = board.map(s => ({ ...s, name: nameIn(s.student.full_name, lang), latest: s.runs[0], due: dueTrigger(s.plans, s.runs), open: s.plans.find(p => ["draft", "family_accepted", "revision_requested"].includes(p.status)) }));
+  const skills = board.skills.map(s => ({ ...s, name: nameIn(s.student.full_name, lang), latest: s.runs[0], due: dueTrigger(s.plans, s.runs), open: s.plans.find(p => ["draft", "family_accepted", "revision_requested"].includes(p.status)) }));
   const runs = skills.flatMap(s => s.runs.filter(r => todayISO(new Date(r.created_at)) === today).map(r => ({ r, s }))).sort((a, b) => b.r.created_at.localeCompare(a.r.created_at));
   const inbox = skills.filter(s => s.open);
   const attention = skills.filter(s => s.latest?.status === "handed" && (s.latest.reason === "trial_ended" || !s.plans.some(p => !["rejected", "completed"].includes(p.status))));
@@ -72,13 +73,20 @@ export default async function AgentBoard() {
           </section>
           <section aria-label={t.teacher.students} className="space-y-3">
             <h2 className="text-lg font-semibold">{t.teacher.students}</h2>
-            {!skills.length && <Card><p className="text-muted">{t.teacher.noSkills}</p></Card>}
+            {!skills.length && !board.unassigned.length && <Card><p className="text-muted">{t.teacher.noStudents}</p></Card>}
             <ul className="space-y-2">
               {skills.map(s => (
                 <li key={s.id}><Link href={`/teacher/agent/${s.student_id}`} className="flex items-center gap-3 rounded-2xl border border-border bg-surface p-4 hover:border-primary/40">
                   <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary-soft text-primary"><UserRound className="h-5 w-5" aria-hidden /></span>
-                  <span className="min-w-0 flex-1"><span className="block font-semibold">{s.name}</span><span className="block text-sm text-muted">{t.skill?.[s.skill_key]?.name ?? s.name_ar}</span>{s.due && <span className="block text-sm text-sky-ink">{t.teacher.due[s.due.trigger]}</span>}</span>
+                  <span className="min-w-0 flex-1"><span className="block font-semibold">{s.name}</span><span className="block text-sm text-muted"><span dir="auto">{skillText(s, lang).name}</span></span>{s.due && <span className="block text-sm text-sky-ink">{t.teacher.due[s.due.trigger]}</span>}</span>
                   <span className="text-sm text-primary">{t.teacher.open}</span>
+                </Link></li>
+              ))}
+              {board.unassigned.map(s => (
+                <li key={s.id}><Link href={`/teacher/agent/${s.id}/skill`} className="flex items-center gap-3 rounded-2xl border border-dashed border-border bg-surface p-4 hover:border-primary/40">
+                  <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-border/60"><UserRound className="h-5 w-5" aria-hidden /></span>
+                  <span className="min-w-0 flex-1"><span className="block font-semibold">{nameIn(s.full_name, lang)}</span><span className="block text-sm text-muted">{t.choose.none}</span></span>
+                  <span className="text-sm text-primary">{t.choose.assign}</span>
                 </Link></li>
               ))}
             </ul>

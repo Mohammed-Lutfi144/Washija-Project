@@ -26,7 +26,7 @@ async function evaluate(s: Scenario) {
   const memory: Memory = { openPlan: null, question: null, past: [], ...s.memory };
   try {
     const r = await runAgent(s.trigger, {
-      readTotals: async () => s.totals, loadMemory: async () => memory, model, skillKey: "help", names: [s.child],
+      readTotals: async () => s.totals, loadMemory: async () => memory, model, skill: s.skill ?? { skill_key: "help", name: "طلب المساعدة", definition: "" }, goal: 80, names: [s.child],
       search: async () => [{ title: "Reference", content: "أنشطة لعب قصيرة وهادئة.", source_name: null, source_url: null }],
     });
     // قاعدتان عامتان: لا أسماء في السجل أو في الطلب، والسجل رموز وأعداد

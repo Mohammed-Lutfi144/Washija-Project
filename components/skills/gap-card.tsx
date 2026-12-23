@@ -12,7 +12,7 @@ export function gapText(m: Measure, t: Dict) {
   return direction === "equal" ? t.gap.equal : t.gap.points(Math.round(Math.abs(points)), direction);
 }
 
-function Bars({ m, t, label }: { m: Measure; t: Dict; label?: string }) {
+function Bars({ m, t, label, goal }: { m: Measure; t: Dict; label?: string; goal?: number }) {
   return (
     <div className="space-y-3">
       {label && <p className="text-sm font-medium">{label}</p>}
@@ -26,8 +26,11 @@ function Bars({ m, t, label }: { m: Measure; t: Dict; label?: string }) {
                 ? <span className="text-muted">{t.gap.none}</span>
                 : <span><b className="text-base tabular-nums">{pct(rate)}</b> <span className="text-muted">{t.gap.of(totals.independent, totals.opportunities)}</span></span>}
             </div>
-            <div className="mt-1 h-2.5 overflow-hidden rounded-full bg-border" aria-hidden>
+            <div className="relative mt-1" aria-hidden>
+            <div className="h-2.5 overflow-hidden rounded-full bg-border">
               {rate !== null && <div className={env === "school" ? "h-full rounded-full bg-sky" : "h-full rounded-full bg-primary"} style={{ width: `${rate}%` }} />}
+            </div>
+              {goal && <span className="absolute -top-0.5 h-3.5 w-0.5 rounded bg-text" style={{ insetInlineStart: `calc(${goal}% - 1px)` }} />}
             </div>
           </div>
         );
@@ -37,7 +40,7 @@ function Bars({ m, t, label }: { m: Measure; t: Dict; label?: string }) {
 }
 
 /** القياس الحالي: البسط والمقام واتجاه الفارق. غياب القياس لا يظهر صفرًا. */
-export function GapCard({ m, trial, forecast, lang }: { m: Measure; trial: boolean; forecast: Forecast[]; lang: Lang }) {
+export function GapCard({ m, trial, forecast, goal, lang }: { m: Measure; trial: boolean; forecast: Forecast[]; goal: number; lang: Lang }) {
   const t = dict(lang);
   const missing = (["school", "home"] as const).filter(e => !sufficient(m.totals[e]));
   return (
@@ -46,7 +49,8 @@ export function GapCard({ m, trial, forecast, lang }: { m: Measure; trial: boole
         <CardTitle className="me-auto">{trial ? t.gap.trialTitle : t.gap.title}</CardTitle>
         {m.totals.simulated && <Badge tone="warning">{t.simulated}</Badge>}
       </div>
-      <Bars m={m} t={t} />
+      <Bars m={m} t={t} goal={goal} />
+      <p className="flex items-center gap-2 text-sm text-muted"><span aria-hidden className="h-3.5 w-0.5 rounded bg-text" />{t.choose.goalIs(goal)}</p>
       {missing.length ? (
         <p role="status" className="rounded-xl bg-bg p-3 text-sm text-muted">{t.gap.need(missing.map(e => t.env[e]).join(t.gap.and), MIN_OPPORTUNITIES, MIN_DAYS)}</p>
       ) : (

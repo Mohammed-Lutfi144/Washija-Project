@@ -201,3 +201,60 @@ revoke all on function public.skill_question(uuid), public.answer_skill_question
   public.decide_plan(uuid, int, text, text), public.revise_plan(uuid, int, text, text, text) from public, anon;
 grant execute on function public.skill_question(uuid), public.answer_skill_question(uuid, text, text),
   public.decide_plan(uuid, int, text, text), public.revise_plan(uuid, int, text, text, text) to authenticated;
+
+-- ---------------- اختيار المهارة (المعلمة) ----------------
+alter table public.student_skills
+  add column goal_percent integer not null default 80 check (goal_percent between 50 and 100),
+  add column school_place text check (char_length(school_place) between 1 and 80),
+  add column home_place text check (char_length(home_place) between 1 and 80);
+-- مهارة مستهدفة واحدة لكل طالب
+drop index public.student_skills_one_active;
+create unique index student_skills_one_active on public.student_skills (student_id) where is_active;
+
+-- الهدف والأماكن تتغير دون إصدار جديد. التعريف لا يتغير أبدًا، فلا تختلط قياسات مختلفة.
+create or replace function private.keep_skill_definition()
+returns trigger language plpgsql set search_path = '' as $$
+declare editable text[] := array['is_active', 'goal_percent', 'school_place', 'home_place'];
+begin
+  if (to_jsonb(new) - editable) is distinct from (to_jsonb(old) - editable) then
+    raise exception 'Assign a new skill definition version' using errcode = '23514';
+  end if;
+  return new;
+end;
+$$;
+
+-- مسار الكتابة الوحيد للمستخدمين. تغيير المهارة يغلق المفتوح منها، ويُرفض أثناء خطة وصلت إلى الأسرة.
+create function public.assign_skill(p_student uuid, p_key text, p_name text, p_definition text, p_goal int, p_school_place text default null, p_home_place text default null)
+returns uuid language plpgsql security definer set search_path = '' as $$
+declare
+  cur public.student_skills;
+  made uuid;
+begin
+  if not coalesce(private.is_teacher_of(p_student), false) then raise exception 'not_allowed' using errcode = '42501'; end if;
+  if char_length(trim(p_name)) not between 3 and 80 or char_length(trim(p_definition)) not between 10 and 400 then
+    raise exception 'invalid' using errcode = '23514';
+  end if;
+  perform 1 from public.students where id = p_student for update; -- إسنادان متزامنان يتتابعان
+  select * into cur from public.student_skills where student_id = p_student and is_active;
+  if cur.id is not null then
+    if cur.skill_key = p_key and cur.name = trim(p_name) and cur.definition = trim(p_definition) then
+      update public.student_skills set goal_percent = p_goal, school_place = nullif(trim(p_school_place), ''), home_place = nullif(trim(p_home_place), '')
+       where id = cur.id;
+      return cur.id;
+    end if;
+    if exists (select 1 from public.intervention_plans where student_skill_id = cur.id and status in ('teacher_approved', 'family_accepted', 'active')) then
+      raise exception 'open_plan' using errcode = 'P0001';
+    end if;
+    update public.intervention_plans set status = 'rejected' where student_skill_id = cur.id and status in ('draft', 'revision_requested');
+    update public.agent_runs set status = 'closed' where student_skill_id = cur.id and status in ('question', 'answered');
+    update public.student_skills set is_active = false where id = cur.id;
+  end if;
+  insert into public.student_skills (student_id, skill_key, definition_version, name, definition, goal_percent, school_place, home_place)
+  select p_student, p_key, coalesce(max(definition_version), 0) + 1, trim(p_name), trim(p_definition), p_goal, nullif(trim(p_school_place), ''), nullif(trim(p_home_place), '')
+    from public.student_skills where student_id = p_student and skill_key = p_key
+  returning id into made;
+  return made;
+end;
+$$;
+revoke all on function public.assign_skill(uuid, text, text, text, int, text, text) from public, anon;
+grant execute on function public.assign_skill(uuid, text, text, text, int, text, text) to authenticated;

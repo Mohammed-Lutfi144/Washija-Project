@@ -4,6 +4,7 @@ import type { InterventionStatus, ObservationEnvironment } from "@/lib/contracts
 import { addDaysISO, todayISO } from "@/lib/dates";
 import { retrieveKnowledge } from "@/lib/knowledge/retrieve";
 import { forecast, measure, type Forecast, toTotals, weekEnding, type Measure, type Period, type TotalsRow } from "@/lib/skills/metrics";
+import type { SkillText } from "@/lib/skills/catalog";
 import type { Outcome } from "@/lib/skills/outcome";
 import { budgetedModel } from "./budget";
 import { runAgent, type Memory, type Metrics, type RunSource, type Source, type Step, type Trigger } from "./core";
@@ -111,24 +112,27 @@ export async function loadSkillState(db: SupabaseClient, skillId: string): Promi
   return { current, trial: !!trial, forecast: previous ? forecast(previous, current, !!trial) : [], plan: plans.find(p => !isClosed(p)) ?? null, latestPlan: plans[0] ?? null, completed, runs, due: dueTrigger(plans, runs) };
 }
 
-export type BoardSkill = { id: string; student_id: string; skill_key: string; name_ar: string; student: { full_name: string }; plans: PlanRow[]; runs: RunRow[] };
-/** لوحة المعلمة: مهارات طلابها (RLS) مع تشغيلات أسبوعين وخططها، بثلاثة استعلامات مهما كان عدد الطلاب. */
-export async function loadTeacherBoard(db: SupabaseClient): Promise<BoardSkill[]> {
+export type BoardSkill = SkillText & { id: string; student_id: string; student: { full_name: string }; plans: PlanRow[]; runs: RunRow[] };
+/** لوحة المعلمة: مهارات طلابها (RLS) مع تشغيلات أسبوعين وخططها، بأربعة استعلامات مهما كان عدد الطلاب. */
+export async function loadTeacherBoard(db: SupabaseClient): Promise<{ skills: BoardSkill[]; unassigned: { id: string; full_name: string }[] }> {
   const since = new Date(Date.now() - 14 * DAY).toISOString();
-  const [skills, runs, plans] = await Promise.all([
-    db.from("student_skills").select("id, student_id, skill_key, name_ar:name, student:students!inner(full_name)").eq("is_active", true).order("created_at"),
+  const [students, skills, runs, plans] = await Promise.all([
+    db.from("students").select("id, full_name").order("full_name"),
+    db.from("student_skills").select("id, student_id, skill_key, name, definition, student:students!inner(full_name)").eq("is_active", true).order("created_at"),
     db.from("agent_runs").select(RUN_COLUMNS).gte("created_at", since).order("created_at", { ascending: false }).limit(200),
     db.from("intervention_plans").select(PLAN_COLUMNS).or(`created_at.gte.${since},status.eq.active`).order("created_at", { ascending: false }).limit(200),
   ]);
   const allRuns = must(runs) as unknown as RunRow[], allPlans = must(plans) as unknown as PlanRow[];
-  return (must(skills) as unknown as Omit<BoardSkill, "plans" | "runs">[]).map(s => ({ ...s, runs: allRuns.filter(r => r.student_skill_id === s.id), plans: allPlans.filter(p => p.student_skill_id === s.id) }));
+  const assigned = must(skills) as unknown as Omit<BoardSkill, "plans" | "runs">[];
+  const unassigned = must(students)!.filter(s => !assigned.some(a => a.student_id === s.id));
+  return { unassigned, skills: assigned.map(s => ({ ...s, runs: allRuns.filter(r => r.student_skill_id === s.id), plans: allPlans.filter(p => p.student_skill_id === s.id) })) };
 }
 
 type Actor = { id: string };
-export type SkillRef = { id: string; skill_key: string; student_id: string; students: { full_name: string; need_type: string } };
+export type SkillRef = SkillText & { id: string; goal_percent: number; student_id: string; students: { full_name: string; need_type: string } };
 /** RLS هي التي تقرر إن كانت المهارة تخص صاحب الجلسة. */
 export async function authorizeSkill(db: SupabaseClient, skillId: string): Promise<SkillRef | null> {
-  return must(await db.from("student_skills").select("id, skill_key, student_id, students!inner(full_name, need_type)")
+  return must(await db.from("student_skills").select("id, skill_key, name, definition, goal_percent, student_id, students!inner(full_name, need_type)")
     .eq("id", skillId).eq("is_active", true).maybeSingle<SkillRef>());
 }
 
@@ -215,7 +219,7 @@ async function execute(db: SupabaseClient, admin: SupabaseClient, skill: SkillRe
     const result = await runAgent(trigger, {
       readTotals: () => totals, loadMemory,
       search: q => retrieveKnowledge(db, q, skill.students.need_type, 2),
-      model: currentModel(), skillKey: skill.skill_key, names: [skill.students.full_name],
+      model: currentModel(), skill, goal: skill.goal_percent, names: [skill.students.full_name],
       onStep: (_, steps) => { writes = writes.then(() => update({ steps }), () => {}); },
     });
     await writes;

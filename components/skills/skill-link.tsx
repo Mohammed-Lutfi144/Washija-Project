@@ -3,7 +3,6 @@ import { ChevronLeft, Sprout } from "lucide-react";
 import { loadPlans } from "@/lib/agent/service";
 import type { FamilyQuestion } from "@/lib/agent/pulse";
 import { ar } from "@/lib/i18n/ar";
-import { SKILL_KEY } from "@/lib/skills/load-card";
 import { createClient } from "@/lib/supabase/server";
 
 /** بطاقة تفتح صفحات الوكيل من الصفحات العربية القائمة. يستدعيها من تحقق من ENABLE_SKILL_AGENT. */
@@ -21,7 +20,7 @@ export function SkillLink({ href, title = ar.teacher.link, hint = ar.teacher.lin
 async function familyHint(studentId: string) {
   try {
     const db = await createClient();
-    const { data: skill } = await db.from("student_skills").select("id").eq("student_id", studentId).eq("skill_key", SKILL_KEY).eq("is_active", true).maybeSingle<{ id: string }>();
+    const { data: skill } = await db.from("student_skills").select("id").eq("student_id", studentId).eq("is_active", true).maybeSingle<{ id: string }>();
     if (!skill) return null;
     const [plans, question] = await Promise.all([loadPlans(db, skill.id), db.rpc("skill_question", { p_skill: skill.id })]);
     const open = (question.data as FamilyQuestion[] | null)?.[0];

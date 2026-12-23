@@ -2,9 +2,9 @@ import { GoogleGenAI, ThinkingLevel } from "@google/genai";
 import { z } from "zod";
 import { forGemini } from "../ai/gemini";
 import type { Answer, Change } from "./rules";
-import { FALLBACK_PLANS, FALLBACK_QUESTION } from "./rules";
+import { fallbackPlan, fallbackQuestion, type Bi } from "./rules";
 
-export type ModelRequest = { system: string; prompt: string; schema: z.ZodType; hint: { kind: "ask"; } | { kind: "propose"; answer: Answer; allowed: Change[] } };
+export type ModelRequest = { system: string; prompt: string; schema: z.ZodType; hint: { kind: "ask"; when: Bi } | { kind: "propose"; when: Bi; answer: Answer; allowed: Change[] } };
 export type ModelReply = { text: string; promptTokens: number | null; outputTokens: number | null };
 export type Model = { source: "gemini" | "mock"; call: (request: ModelRequest, signal: AbortSignal) => Promise<ModelReply> };
 
@@ -36,9 +36,9 @@ export function mockModel(delayMs = 0): Model {
     });
     const h = request.hint;
     let out: Record<string, unknown>;
-    if (h.kind === "ask") out = { decision: "ask_family", question_ar: FALLBACK_QUESTION.ar, question_en: FALLBACK_QUESTION.en };
+    if (h.kind === "ask") { const q = fallbackQuestion(h.when); out = { decision: "ask_family", question_ar: q.ar, question_en: q.en }; }
     else {
-      const { hypothesis, action } = FALLBACK_PLANS[h.allowed[0]];
+      const { hypothesis, action } = fallbackPlan(h.allowed[0], h.when);
       out = { decision: "propose_plan", change: h.allowed[0], hypothesis_ar: hypothesis.ar, hypothesis_en: hypothesis.en, action_ar: action.ar, action_en: action.en };
     }
     const text = JSON.stringify(out);

@@ -5,12 +5,13 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createClient } from "@supabase/supabase-js";
+import { assertSafeTarget } from "./safe-target.mjs";
 import { runScheduledScan } from "../lib/agent/scheduled";
 import { addDaysISO, todayISO } from "../lib/dates";
 import { dueTrigger, loadPlans, loadRuns, MAX_RUNS_PER_MINUTE, skillDemoMode, startRun } from "../lib/agent/service";
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
-assert(["127.0.0.1", "localhost"].includes(new URL(url).hostname), "Local only");
+assertSafeTarget(url);
 for (const k of ["SKILL_DEMO_MODE", "SKILL_AGENT_MODEL", "GEMINI_API_KEY_DEV", "VERCEL"]) delete process.env[k];
 execFileSync(process.execPath, ["--conditions=react-server", "--import", "tsx", "scripts/skill-demo.ts", "--exact"], { stdio: ["ignore", "ignore", "inherit"] });
 const options = { auth: { persistSession: false, autoRefreshToken: false } };

@@ -156,6 +156,26 @@ async function main() {
     const b = await as(uid, "select note from skill_observations where student_skill_id=$1", [skill]);
     check(label, !a.error && !b.error && count(a) === skills && count(b) === notes, a.error ?? b.error ?? "");
   }
+  // اختيار المهارة: للمعلمة وحدها ولطلابها فقط
+  const choose = (uid: string | null, student: string, key = "turn", goal = 70) =>
+    as<{ assign_skill: string }>(uid, "select public.assign_skill($1,$2,'انتظار الدور','ينتظر دوره في اللعب دون تذكير',$3,'الصف',null)", [student, key, goal]);
+  for (const role of ["teacherA2", "teacherB", "parent1", "parent2", "adminA", "superAdmin", "selfSignup"] as const) {
+    check(role + " cannot assign a skill", (await choose(ids[role], s2.id)).code === "42501");
+  }
+  check("anon cannot assign a skill", (await choose(null, s2.id)).code === "42501");
+  check("no direct skill insert", (await as(ids.teacherA, "insert into student_skills(student_id, skill_key, name, definition) values ($1,'x','xxx','xxxxxxxxxxx')", [s2.id])).code === "42501");
+  const chosen = (await choose(ids.teacherA, s2.id)).rows[0]?.assign_skill;
+  check("teacher assigns a skill", !!chosen);
+  check("goal changes in place", (await choose(ids.teacherA, s2.id, "turn", 90)).rows[0]?.assign_skill === chosen);
+  check("goal out of range", (await choose(ids.teacherA, s2.id, "turn", 20)).code === "23514");
+  await db.query("insert into agent_runs(student_skill_id, created_by, trigger, input_key, source, status, question, finished_at) values ($1,$2,'observation','q','mock','question','{\"ar\":\"a\",\"en\":\"b\"}',now())", [chosen, ids.teacherA]);
+  const replaced = (await choose(ids.teacherA, s2.id, "tidy")).rows[0]?.assign_skill;
+  const history = await one<{ active: number; total: number; q: string }>("select count(*) filter (where is_active)::int active, count(*)::int total, (select status from agent_runs where input_key='q') q from student_skills where student_id=$1", [s2.id]);
+  check("one active skill, history kept, question closed", !!replaced && replaced !== chosen && history.active === 1 && history.total === 2 && history.q === "closed");
+  check("other family cannot see the skill", count(await as(ids.parent1, "select id from student_skills where student_id=$1", [s2.id])) === 0);
+  await db.query("delete from agent_runs where input_key='q'");
+  await db.query("delete from student_skills where student_id=$1", [s2.id]);
+
   type Result = Awaited<ReturnType<typeof record>>;
   async function expectWrite(label: string, task: Promise<Result>, expected?: string) {
     const result = await task;
@@ -253,6 +273,7 @@ async function main() {
   await assert.rejects(running("r2"), { code: "23505" });
   await db.query("delete from agent_runs where input_key='r1'");
   check("one running agent per skill", true);
+  const openPlanGuard = async (label: string) => check(label, (await choose(ids.teacherA, s1.id)).code === "P0001");
   const ask = (uid: string | null) => as(uid, "select * from skill_question($1)", [skill]);
   check("parent sees the question", count(await ask(ids.parent1)) === 1);
   check("teacher sees the run", count(await as(ids.teacherA, "select id from agent_runs")) === 1);
@@ -307,6 +328,7 @@ async function main() {
   await decide(ids.teacherA, plan, "approve", 3);
   await decide(ids.parent1, plan, "accept", 3);
   check("starts after both approvals", (await decide(ids.teacherA, plan, "start", 3)).rows[0]?.s === "active");
+  await openPlanGuard("skill cannot change during a trial");
   const dates = await one<{ n: number }>("select review_date - started_on n from intervention_plans where id=$1", [plan]);
   check("review date is set", dates.n === 7);
   check("active plan cannot be edited", (await revise(ids.teacherA, 3)).code === "P0001");

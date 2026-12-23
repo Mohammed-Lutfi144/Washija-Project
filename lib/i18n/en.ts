@@ -8,8 +8,8 @@ type D = Step["data"];
 const env: Record<ObservationEnvironment, string> = { school: "School", home: "Home" };
 const at: Record<ObservationEnvironment, string> = { school: "at school", home: "at home" };
 const pct = (v: D[string]) => (v === null || v === undefined ? "not measured" : `${v}%`);
-const changes: Record<Change, string> = { reduce_noise: "Lower the TV and device sound during play", help_card: "Keep a way to ask for help within reach", same_activity: "Use the same game at school and at home" };
-const waits: Record<WaitReason, string> = { insufficient: "More observations needed", small_gap: "School and home are close, no trial needed", open_plan: "A plan is already open", question_pending: "Waiting for the family's answer" };
+const changes: Record<Change, string> = { reduce_noise: "Lower the TV and device sound", help_card: "Keep a reminder card or communication tool within reach", same_activity: "Use the same activity at school and at home" };
+const waits: Record<WaitReason, string> = { insufficient: "More observations needed", goal_reached: "The goal is reached in both places", small_gap: "School and home are close, no trial needed", open_plan: "A plan is already open", question_pending: "Waiting for the family's answer" };
 const hands: Record<HandReason, string> = { concern: "A note needs the teacher's attention", no_options: "No other allowed change is left", rejections: "Two suggestions were rejected this week", model: "The agent asks for the teacher's judgement", trial_ended: "The trial ended without enough observations to judge it" };
 const verdicts = { sustain: "Keep going", review: "Needs review" };
 const s = (n: unknown, one: string, many = one + "s") => `${n} ${n === 1 ? one : many}`;
@@ -20,7 +20,7 @@ function stepText(tool: StepTool, d: D): { input: string; result: string } {
     case "load_memory": return { input: "Past questions and trials", result: d.error ? "Could not read" : `${s(d.trials, "past trial")}, ${d.question === "answered" ? "answer on file" : d.question === "pending" ? "question open" : "no earlier question"}` };
     case "calculate_gap": return { input: `School ${pct(d.school)} · home ${pct(d.home)}`, result: d.points === null ? "No gap can be calculated" : `${d.points}-point gap${d.enough ? "" : ", not enough data"}` };
     case "scan_note": return { input: s(d.notes, "written note"), result: d.concern ? "Concern found: goes to the teacher" : d.withheld ? "Suspicious text kept from the model" : "No concern found" };
-    case "search_knowledge": return { input: "Asking for help during play", result: d.hits ? s(d.hits, "reference") : "No references" };
+    case "search_knowledge": return { input: "Guidance for this skill", result: d.hits ? s(d.hits, "reference") : "No references" };
     case "ask_model": return { input: d.attempt ? `Attempt ${d.attempt}` : "Model", result: ({ ok: "Structured suggestion received", timeout: "Timed out", quota: "Quota used up", unavailable: "Unavailable, rules take over" } as Record<string, string>)[String(d.outcome)] ?? "Service error" };
     case "check_output": return { input: "Safety rules and allowed changes", result: d.passed ? "Accepted" : "Rejected by the server" };
     case "compare_trial": return { input: "Before and after, each place separately", result: `${env[d.target as ObservationEnvironment]} ${d.target_before}% to ${d.target_after}%, other place ${d.other_before}% to ${d.other_after}%` };
@@ -37,7 +37,13 @@ export const en: typeof ar = {
   env, changes, verdicts,
   answers: { tv_on: "TV or devices are on", busy: "Many people or talking", quiet: "The place is quiet", unsure: "Not sure" },
   needs: { "توحد": "Autism", "تأخر نطق": "Speech delay", "متلازمة داون": "Down syndrome" },
-  skill: { help: { name: "Asking for help independently", definition: "During play, the child asks for help without a reminder, using a word, gesture, card or communication device. If someone reminds the child first, it counts as prompted." } },
+  choose: {
+    title: "Target skill", hint: "One skill the agent follows at school and at home.", link: "Edit skill and goal", assign: "Choose a skill", none: "No skill chosen for this student yet.",
+    skill: "Which skill?", custom: "Another skill", customHint: "Write your own.", name: "Skill name", nameHint: "Example: washing hands", definition: "When does it count?", definitionHint: "Something you can see and count, and when it happens", noNames: "Leave out the child's name. The family sees this text as you write it.",
+    goal: "Goal", goalHint: "How often the child uses the skill alone, in each place.", goalIs: n => `Goal: ${n}% in both places`,
+    places: "Where do we observe it?", placesHint: "The agent needs observations from school and home to compare them.", schoolPlace: "At school", homePlace: "At home", schoolHints: ["Play corner", "Classroom", "Playground"], homeHints: ["Living room", "Child's room", "Kitchen"],
+    replaces: "The new skill starts with a new measurement, and any open question or draft is closed. Earlier observations are kept.", openPlan: "The family has a plan for this skill. Finish or stop it first. You can still change the goal and places.", save: "Save",
+  },
   demo: {
     title: "Skill Generalization Agent", subtitle: "A child asks for help alone at school but not at home. The agent notices the gap, asks the family, and suggests one change. Nothing starts until both sides approve.",
     teacher: "Enter as teacher", parent: "Enter as family", entering: "Signing in…", note: "All names and numbers here are fictional.",
@@ -53,7 +59,7 @@ export const en: typeof ar = {
     ms: n => (n >= 1000 ? `${(n / 1000).toFixed(1)} s` : `${n} ms`), stepText,
   },
   gap: {
-    title: "Asking independently this week", trialTitle: "Asking independently during the trial", none: "Not measured", of: (a, b) => `${a} of ${b}`,
+    title: "Independent use this week", trialTitle: "Independent use during the trial", none: "Not measured", of: (a, b) => `${a} of ${b}`,
     need: (where, n, d) => `More observations needed from ${where} (at least ${n} opportunities over ${d} days in each place).`, and: " and ",
     equal: "Same level in both places", points: (n, e) => `${n}-point gap, stronger ${at[e]}`,
     forecast: list => `Estimate for next week if conditions stay the same: ${list}.`, twoWeeks: "over two weeks",
@@ -79,7 +85,7 @@ export const en: typeof ar = {
   },
   teacher: {
     title: "What the agent did today", none: "The agent has not run today. It starts by itself when an observation is saved.", approvals: "Approval inbox", noApprovals: "Nothing is waiting for you.",
-    attention: "Needs your attention", students: "Students and skills", open: "Open", runs: "Runs", questions: "Family questions", pending: "Waiting for you", runsList: "Today's runs", noSkills: "None of your students has an assigned skill yet.",
+    attention: "Needs your attention", students: "Students and skills", open: "Open", runs: "Runs", questions: "Family questions", pending: "Waiting for you", runsList: "Today's runs", noStudents: "Add your students first.",
     agent: "Skill generalization agent", waiting: "The question is with the family. The agent continues by itself after they answer.", analyze: "Run the agent now", reviewed: "I reviewed the note, continue", working: "The agent is working…",
     idle: "The agent runs by itself after every observation.", handed: hands, waits,
     demo: "Demo mode", scan: "Run the scheduled check", scanHint: "It runs by itself once a day, with no page open.", scanned: (n, ran) => `${s(n, "skill")} checked, the agent ran for ${ran}.`,
@@ -94,13 +100,13 @@ export const en: typeof ar = {
     none: "There is no skill to follow right now.", link: "A skill we follow together", linkQuestion: "The teacher has one question for you", linkPlan: "A plan is waiting for your approval", linkOpen: "Record an observation and follow progress", children: "Choose a child",
   },
   observe: {
-    last: d => `Your last observation · ${d}`, context: "Play context", contextHint: "Example: playing with blocks", note: "Private note for yourself (optional)", save: "Save observation", saving: "Saving…",
-    prompt: "Type of prompt", notFailure: "This does not count as a failure.", homeTitle: "Was there a chance to ask for help during play today?", schoolTitle: "Today's observation during play",
+    last: d => `Your last observation · ${d}`, context: "Activity", contextHint: "Example: playing with blocks", note: "Private note for yourself (optional)", save: "Save observation", saving: "Saving…",
+    prompt: "Type of prompt", notFailure: "This does not count as a failure.", homeTitle: "Was there a chance to use the skill today?", schoolTitle: "Today's observation",
     homeHint: "Add each moment as it happened. Never delay help in order to record.", invalid: "Enter whole numbers with at least one opportunity. Independent plus prompted cannot exceed opportunities.",
     summary: (o, i, p) => `Opportunities ${o} · independent ${i} · prompted ${p} · skill not used ${o - i - p}`, remove: (n, a) => `Remove moment ${n}: ${a}`,
     statuses: { observed: "There were opportunities", no_opportunity: "No opportunity", unobserved: "Could not observe" },
     prompts: { verbal: "Verbal reminder", gesture: "Gesture from a person", model: "Showing an example", other: "Other" },
-    counts: { opportunities: "Opportunities", independent: "Independent", prompted: "Prompted" }, attempts: { independent: "Asked alone", prompted: "Asked after a reminder", none: "Did not use the skill" },
+    counts: { opportunities: "Opportunities", independent: "Independent", prompted: "Prompted" }, attempts: { independent: "Used it alone", prompted: "Used it after a reminder", none: "Did not use the skill" },
   },
   messages: {
     saved: "Observation saved.", off: "This feature is not available.", failed: "Could not save. Your input is kept, please try again.", stale: "This changed since you opened the page. Check the current version.",

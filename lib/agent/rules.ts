@@ -84,21 +84,22 @@ export function planProblem(p: { change: string; hypothesis: Bi; action: Bi }, a
 
 // ---------------- القواعد الحتمية: بديل النموذج ----------------
 
-export const FALLBACK_QUESTION: Bi = {
-  ar: "كيف يكون المكان عادةً أثناء اللعب في البيت؟",
-  en: "What is the place usually like during play at home?",
-};
-export const FALLBACK_PLANS: Record<Change, { hypothesis: Bi; action: Bi }> = {
+export const fallbackQuestion = (when: Bi): Bi => ({
+  ar: `كيف يكون المكان عادةً ${when.ar} في البيت؟`,
+  en: `What is the place usually like ${when.en} at home?`,
+});
+/** نصوص تصلح لأي مهارة، لأن المهارة قد تكون مخصصة. */
+export const fallbackPlan = (change: Change, when: Bi): { hypothesis: Bi; action: Bi } => ({
   reduce_noise: {
-    hypothesis: { ar: "قد يسهل عليه أن يبادر بالطلب عندما ينخفض صوت التلفاز أثناء اللعب.", en: "Asking for help may be easier when the TV is quieter during play." },
-    action: { ar: "أطفئوا التلفاز أو اخفضوا صوته قبل بدء اللعب، وقدّموا المساعدة كالمعتاد متى احتاجها.", en: "Turn the TV off or down before play starts, and keep helping as usual whenever help is needed." },
+    hypothesis: { ar: `قد يسهل عليه استخدام المهارة عندما ينخفض صوت التلفاز ${when.ar}.`, en: `The skill may be easier to use when the TV is quieter ${when.en}.` },
+    action: { ar: `اخفضوا صوت التلفاز أو أطفئوه ${when.ar}، وقدّموا المساعدة كالمعتاد متى احتاجها.`, en: `Turn the TV off or down ${when.en}, and keep helping as usual whenever help is needed.` },
   },
   help_card: {
-    hypothesis: { ar: "قد يذكّره وجود وسيلة الطلب أمامه بأن يبادر أثناء اللعب.", en: "Seeing a way to ask within reach may remind the child to start the request." },
-    action: { ar: "ضعوا بطاقة المساعدة أو وسيلة التواصل المعتادة بجانب اللعبة قبل البدء، واقبلوا أي طريقة يطلب بها.", en: "Place the help card or usual communication tool beside the toy before play, and accept any way of asking." },
+    hypothesis: { ar: "قد يذكّره وجود البطاقة أو وسيلة التواصل أمامه بأن يستخدم المهارة.", en: "Seeing the card or communication tool may remind the child to use the skill." },
+    action: { ar: `ضعوا بطاقة مصورة أو وسيلة التواصل المعتادة قريبًا منه ${when.ar}، واقبلوا أي طريقة يتواصل بها.`, en: `Keep a picture card or the usual communication tool close by ${when.en}, and accept any way of communicating.` },
   },
   same_activity: {
-    hypothesis: { ar: "قد يساعده اللعب المألوف على استخدام ما تعلمه في المكان الآخر.", en: "A familiar game may help the child use the skill in the other place." },
-    action: { ar: "استخدموا اللعبة نفسها في المكانين خلال هذا الأسبوع، وقدّموا المساعدة كالمعتاد.", en: "Use the same game in both places this week, and keep helping as usual." },
+    hypothesis: { ar: "قد يساعده النشاط المألوف على استخدام ما تعلمه في المكان الآخر.", en: "A familiar activity may help the child use the skill in the other place." },
+    action: { ar: "استخدموا النشاط نفسه والأغراض نفسها في المكانين خلال هذا الأسبوع، وقدّموا المساعدة كالمعتاد.", en: "Use the same activity and the same things in both places this week, and keep helping as usual." },
   },
-};
+}[change]);

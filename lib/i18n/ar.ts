@@ -6,8 +6,8 @@ import type { OutcomeReason } from "../skills/outcome";
 type D = Step["data"];
 const env = { school: "المدرسة", home: "البيت" } as Record<ObservationEnvironment, string>;
 const pct = (v: D[string]) => (v === null || v === undefined ? "لا قياس" : `${v}%`);
-const changes: Record<Change, string> = { reduce_noise: "خفض صوت التلفاز والأجهزة أثناء اللعب", help_card: "وضع وسيلة طلب المساعدة قريبًا أثناء اللعب", same_activity: "استخدام اللعبة نفسها في المدرسة والبيت" };
-const waits: Record<WaitReason, string> = { insufficient: "نحتاج ملاحظات إضافية", small_gap: "الأداء متقارب، لا حاجة إلى تجربة", open_plan: "توجد خطة مفتوحة", question_pending: "بانتظار إجابة الأسرة" };
+const changes: Record<Change, string> = { reduce_noise: "خفض صوت التلفاز والأجهزة", help_card: "وضع بطاقة تذكير أو وسيلة تواصل قريبة", same_activity: "استخدام النشاط نفسه في المدرسة والبيت" };
+const waits: Record<WaitReason, string> = { insufficient: "نحتاج ملاحظات إضافية", goal_reached: "تحقق الهدف في المكانين", small_gap: "الأداء متقارب، لا حاجة إلى تجربة", open_plan: "توجد خطة مفتوحة", question_pending: "بانتظار إجابة الأسرة" };
 const hands: Record<HandReason, string> = { concern: "ملاحظة تستدعي انتباه المعلمة", no_options: "لا يوجد تغيير آخر مسموح", rejections: "رُفض اقتراحان هذا الأسبوع", model: "الوكيل يطلب حكم المعلمة", trial_ended: "انتهت التجربة دون ملاحظات كافية للحكم" };
 const verdicts = { sustain: "التثبيت والمتابعة", review: "تحتاج مراجعة" };
 
@@ -17,7 +17,7 @@ function stepText(tool: StepTool, d: D): { input: string; result: string } {
     case "load_memory": return { input: "الأسئلة والتجارب السابقة", result: d.error ? "تعذّرت القراءة" : `${d.trials} تجارب سابقة، ${d.question === "answered" ? "إجابة محفوظة" : d.question === "pending" ? "سؤال مفتوح" : "لا سؤال سابق"}` };
     case "calculate_gap": return { input: `المدرسة ${pct(d.school)} · البيت ${pct(d.home)}`, result: d.points === null ? "لا يمكن حساب الفارق" : `الفارق ${d.points} نقطة${d.enough ? "" : "، والبيانات غير كافية"}` };
     case "scan_note": return { input: `${d.notes} ملاحظة نصية`, result: d.concern ? "إشارة قلق: تُحال للمعلمة" : d.withheld ? "نص مشبوه حُجب عن النموذج" : "لا إشارة قلق" };
-    case "search_knowledge": return { input: "طلب المساعدة أثناء اللعب", result: d.hits ? `${d.hits} مراجع` : "لا مراجع" };
+    case "search_knowledge": return { input: "إرشادات لهذه المهارة", result: d.hits ? `${d.hits} مراجع` : "لا مراجع" };
     case "ask_model": return { input: d.attempt ? `المحاولة ${d.attempt}` : "النموذج", result: ({ ok: "وصل اقتراح منظم", timeout: "تجاوز المهلة", quota: "نفدت الحصة", unavailable: "غير متاح، تعمل القواعد" } as Record<string, string>)[String(d.outcome)] ?? "خطأ في الخدمة" };
     case "check_output": return { input: "قواعد السلامة والتغييرات المسموحة", result: d.passed ? "مقبول" : "رفضه الخادم" };
     case "compare_trial": return { input: "قبل التجربة وبعدها لكل مكان", result: `${env[d.target as ObservationEnvironment]} من ${d.target_before}% إلى ${d.target_after}%، والمكان الآخر من ${d.other_before}% إلى ${d.other_after}%` };
@@ -34,7 +34,13 @@ export const ar = {
   env, changes, verdicts,
   answers: { tv_on: "يوجد صوت تلفاز أو أجهزة", busy: "يوجد أشخاص كثيرون أو حديث", quiet: "المكان هادئ", unsure: "لست متأكدًا" } as Record<Answer, string>,
   needs: {} as Record<string, string>,
-  skill: null as null | Record<string, { name: string; definition: string }>,
+  choose: {
+    title: "المهارة المستهدفة", hint: "مهارة واحدة يتابعها الوكيل في المدرسة والبيت.", link: "تعديل المهارة والهدف", assign: "اختاري المهارة", none: "لم تُختر مهارة لهذا الطالب بعد.",
+    skill: "ما المهارة؟", custom: "مهارة أخرى", customHint: "اكتبيها بنفسك.", name: "اسم المهارة", nameHint: "مثال: غسل اليدين", definition: "متى نحسبها ناجحة؟", definitionHint: "سلوك يمكن رؤيته وعدّه، ومتى يحدث", noNames: "لا تكتبي اسم الطفل. يظهر النص للأسرة كما كتبته.",
+    goal: "الهدف", goalHint: "نسبة المرات التي يستخدم فيها المهارة وحده، في كل مكان.", goalIs: (n: number) => `الهدف ${n}% في المكانين`,
+    places: "أين نلاحظها؟", placesHint: "يحتاج الوكيل إلى ملاحظات من المدرسة والبيت ليقارن بينهما.", schoolPlace: "في المدرسة", homePlace: "في البيت", schoolHints: ["ركن اللعب", "الصف", "الساحة"], homeHints: ["غرفة الجلوس", "غرفته", "المطبخ"],
+    replaces: "تبدأ المهارة الجديدة بقياس جديد، ويُغلق السؤال أو المسودة المفتوحة. تبقى الملاحظات السابقة محفوظة.", openPlan: "توجد خطة مع الأسرة لهذه المهارة. أكملوها أو أوقفوها أولًا. يمكنك تعديل الهدف والأماكن الآن.", save: "حفظ",
+  },
   demo: {
     title: "وكيل تعميم المهارات", subtitle: "طفل يطلب المساعدة وحده في المدرسة، ولا يفعل ذلك في البيت. يلاحظ الوكيل الفارق، ويسأل الأسرة، ويقترح تغييرًا واحدًا، ولا يبدأ شيء قبل موافقة الطرفين.",
     teacher: "ادخل كمعلمة", parent: "ادخل كأسرة", entering: "جارٍ الدخول…", note: "كل الأسماء والأرقام هنا خيالية.",
@@ -53,7 +59,7 @@ export const ar = {
     ms: (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1)} ث` : `${n} م.ث`), stepText,
   },
   gap: {
-    title: "المبادرة المستقلة هذا الأسبوع", trialTitle: "المبادرة المستقلة خلال التجربة", none: "لا يوجد قياس", of: (a: number, b: number) => `${a} من ${b}`,
+    title: "الأداء المستقل هذا الأسبوع", trialTitle: "الأداء المستقل خلال التجربة", none: "لا يوجد قياس", of: (a: number, b: number) => `${a} من ${b}`,
     need: (where: string, n: number, d: number) => `نحتاج ملاحظات إضافية من ${where} (${n} فرص في ${d} أيام على الأقل لكل مكان).`, and: " و",
     equal: "الأداء متساوٍ في المكانين", points: (n: number, e: ObservationEnvironment) => `الفارق ${n} نقطة لصالح ${env[e]}`,
     forecast: (list: string) => `تقدير الأسبوع القادم إن بقيت الظروف كما هي: ${list}.`, twoWeeks: "خلال أسبوعين",
@@ -79,7 +85,7 @@ export const ar = {
   },
   teacher: {
     title: "ماذا فعل الوكيل اليوم", none: "لم يعمل الوكيل اليوم بعد. يبدأ تلقائيًا عند تسجيل ملاحظة.", approvals: "صندوق الموافقات", noApprovals: "لا شيء بانتظار موافقتك.",
-    attention: "يحتاج انتباهك", students: "الطلاب والمهارات", open: "افتح", runs: "تشغيلات", questions: "أسئلة للأسر", pending: "بانتظارك", runsList: "تشغيلات اليوم", noSkills: "لم تُسند مهارة لأي من طلابك بعد.",
+    attention: "يحتاج انتباهك", students: "الطلاب والمهارات", open: "افتح", runs: "تشغيلات", questions: "أسئلة للأسر", pending: "بانتظارك", runsList: "تشغيلات اليوم", noStudents: "أضيفي طلابك أولًا.",
     agent: "وكيل تعميم المهارة", waiting: "وصل السؤال إلى الأسرة. يكمل الوكيل تلقائيًا بعد إجابتها.", analyze: "شغّل الوكيل الآن", reviewed: "راجعت الملاحظة، تابع", working: "الوكيل يعمل…",
     idle: "يعمل الوكيل تلقائيًا بعد كل ملاحظة.", handed: hands, waits,
     demo: "وضع العرض", scan: "شغّل الفحص المجدول", scanHint: "يعمل تلقائيًا مرة كل يوم دون فتح أي صفحة.", scanned: (n: number, ran: number) => `فُحصت ${n} مهارات، وعمل الوكيل في ${ran}.`,
@@ -94,13 +100,13 @@ export const ar = {
     none: "لا توجد مهارة للمتابعة الآن.", link: "مهارة نتابعها معًا", linkQuestion: "لديكم سؤال واحد من المعلمة", linkPlan: "خطة بانتظار موافقتكم", linkOpen: "سجّلوا ملاحظة وتابعوا التقدم", children: "اختيار الطفل",
   },
   observe: {
-    last: (d: string) => `آخر ملاحظة سجّلتها · ${d}`, context: "سياق اللعب", contextHint: "مثال: اللعب بالمكعبات", note: "ملاحظة خاصة بك (اختياري)", save: "حفظ الملاحظة", saving: "جارٍ الحفظ…",
-    prompt: "نوع التلميح", notFailure: "لا يُحسب ذلك إخفاقًا.", homeTitle: "هل أتيحت فرصة لطلب المساعدة أثناء اللعب اليوم؟", schoolTitle: "ملاحظة اليوم أثناء اللعب",
+    last: (d: string) => `آخر ملاحظة سجّلتها · ${d}`, context: "النشاط", contextHint: "مثال: اللعب بالمكعبات", note: "ملاحظة خاصة بك (اختياري)", save: "حفظ الملاحظة", saving: "جارٍ الحفظ…",
+    prompt: "نوع التلميح", notFailure: "لا يُحسب ذلك إخفاقًا.", homeTitle: "هل أتيحت فرصة لاستخدام المهارة اليوم؟", schoolTitle: "ملاحظة اليوم",
     homeHint: "أضيفوا كل موقف كما حدث. لا تؤخّروا المساعدة لأجل التسجيل.", invalid: "أدخل أعدادًا صحيحة، والفرص واحدة على الأقل. لا يتجاوز مجموع المستقل والموجّه عدد الفرص.",
     summary: (o: number, i: number, p: number) => `الفرص ${o} · باستقلالية ${i} · بعد تلميح ${p} · لم تُستخدم المهارة ${o - i - p}`, remove: (n: number, a: string) => `حذف الموقف ${n}: ${a}`,
     statuses: { observed: "أتيحت فرص", no_opportunity: "لم تتح فرصة", unobserved: "تعذّرت الملاحظة" } as Record<ObservationStatus, string>,
     prompts: { verbal: "تذكير لفظي", gesture: "إشارة من شخص", model: "عرض مثال", other: "أخرى" } as Record<PromptType, string>,
-    counts: { opportunities: "عدد الفرص", independent: "باستقلالية", prompted: "بعد تلميح" }, attempts: { independent: "طلبها بنفسه", prompted: "طلبها بعد تذكير", none: "لم يستخدم المهارة" },
+    counts: { opportunities: "عدد الفرص", independent: "باستقلالية", prompted: "بعد تلميح" }, attempts: { independent: "استخدمها بنفسه", prompted: "استخدمها بعد تذكير", none: "لم يستخدم المهارة" },
   },
   messages: {
     saved: "تم حفظ الملاحظة.", off: "هذه الميزة غير متاحة حاليًا.", failed: "تعذّر الحفظ الآن. احتفظنا بالمدخلات، حاول مرة أخرى.", stale: "تغيّرت الحالة منذ فتح الصفحة. راجع النسخة الحالية.",

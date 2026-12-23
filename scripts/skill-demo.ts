@@ -1,5 +1,5 @@
 /**
- * بيانات عرض المهارات على Supabase محلي فقط. يرفض أي عنوان غير محلي.
+ * بيانات عرض المهارات على Supabase محلي، أو التجريبي عبر scripts/with-staging.mjs. يرفض أي عنوان آخر.
  * node --conditions=react-server --import tsx --env-file=<ملف بيئة محلي> scripts/skill-demo.ts [--baseline | --exact]
  *   بلا خيار: حسابات وطالب ومهارة دون ملاحظات.
  *   --baseline: بداية العرض. ينقص سامي ملاحظة المدرسة اليوم (2 من 2) ليكتمل 9/10 مقابل 3/10 في البيت.
@@ -9,11 +9,13 @@
  * كل تشغيل يعيد «مدرسة عرض المهارات» إلى نقطة البداية، ولا يمس أي مدرسة أخرى.
  */
 import { createClient } from "@supabase/supabase-js";
+import { assertSafeTarget } from "./safe-target.mjs";
 import { createAccount } from "../lib/accounts/create";
 import { usernameToEmail } from "../lib/accounts/username";
-import { target } from "../lib/agent/demo-data";
+import { catalogSkill } from "../lib/skills/catalog";
 import { addDaysISO, todayISO } from "../lib/dates";
 
+const help = catalogSkill("help")!;
 const SCHOOL = "مدرسة عرض المهارات";
 const need = (name: string) => {
   const v = process.env[name];
@@ -21,10 +23,7 @@ const need = (name: string) => {
   return v;
 };
 const url = need("NEXT_PUBLIC_SUPABASE_URL");
-if (!["127.0.0.1", "localhost"].includes(new URL(url).hostname)) {
-  console.error("Refusing to run: Supabase URL is not local");
-  process.exit(1);
-}
+assertSafeTarget(url);
 const db = createClient(url, need("SUPABASE_SERVICE_ROLE_KEY"), { auth: { persistSession: false, autoRefreshToken: false } });
 const password = need("DEMO_PASSWORD");
 
@@ -81,7 +80,7 @@ async function main() {
   const layan = await add("ليان", otherParent), nawaf = await add("نوّاف", otherParent);
   if (process.argv.includes("--core")) return console.log(JSON.stringify({ student: sami }));
   const assign = async (student_id: string) => (await ok("skill", db.from("student_skills").insert({
-    student_id, skill_key: target.skill.id, name: target.skill.name, definition: target.skill.definition,
+    student_id, skill_key: help.key, name: help.name.ar, definition: help.definition.ar, goal_percent: 80, school_place: "ركن اللعب", home_place: "غرفة الجلوس",
   }).select("id").single()))!.id as string;
   const skill = await assign(sami);
 
