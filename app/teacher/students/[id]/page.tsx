@@ -1,4 +1,4 @@
-import { ObservationCard } from "@/components/skills/observation-card";
+import { ObservationPanel } from "@/components/skills/observation-panel";
 import { skillAgentEnabled } from "@/lib/agent/enabled";
 import { Suspense } from "react";
 import type { Metadata } from "next";
@@ -166,7 +166,11 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
 
       {alerts?.length ? <AlertList alerts={alerts} linkStudent={false} /> : null}
 
-      {skillAgentEnabled() && <ObservationCard environment="school" />}
+      {skillAgentEnabled() && (
+        <Suspense fallback={null}>
+          <ObservationPanel studentId={id} environment="school" />
+        </Suspense>
+      )}
 
       <section aria-labelledby="patterns-h" className="space-y-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
