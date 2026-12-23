@@ -22,8 +22,16 @@ try {
       assert(new URL(page.url()).pathname === path, `${path} redirected to ${page.url()}`);
       assert.equal(await page.getByText(/Application error|Internal Server Error|This page couldn/).count(), 0, path);
       assert((await page.locator("main").innerText()).trim().length > 40, path + " is empty");
-      if (mode === "off") assert.equal(await page.getByText(/متابعة المهارة|وكيل تعميم/).count(), 0, path);
+      if (mode === "off") assert.equal(await page.getByText(/مهارة نتابعها|وكيل تعميم/).count(), 0, path);
     }
+    // صفحات الوكيل نفسها: غير موجودة عند الإطفاء، ورسالة لطيفة عند التشغيل بلا جداول
+    for (const path of role === "teacher" ? ["/teacher/agent", `/teacher/agent/${student}`] : ["/parent/skill"]) {
+      await page.goto(BASE + path, { waitUntil: "networkidle" });
+      assert.equal(await page.getByText(/Application error|Internal Server Error/).count(), 0, path);
+      if (mode === "off") await page.getByText(/404|could not be found|غير موجودة/).first().waitFor();
+      else await page.getByText("تعذّر تحميل البيانات").first().waitFor();
+    }
+    if (mode === "off") assert.equal((await page.request.get(`${BASE}/api/agent/pulse?skill=${student}`)).status(), 404);
   }));
   assert.deepEqual(errors, []);
   console.log(`No-schema check passed (feature ${mode}): ${Object.values(pages).flat().length} pages`);
