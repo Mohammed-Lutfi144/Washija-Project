@@ -5,7 +5,8 @@ import { z } from "zod";
 import { skillAgentEnabled } from "@/lib/agent/enabled";
 import { allow } from "@/lib/agent/limits";
 import { ANSWER_KEYS } from "@/lib/agent/rules";
-import { dueTrigger, loadPlans, loadRuns, skillDemoMode } from "@/lib/agent/service";
+import { runScheduledScan } from "@/lib/agent/scheduled";
+import { loadPlans, loadRuns, skillDemoMode } from "@/lib/agent/service";
 import { triggerAgent } from "@/lib/agent/trigger";
 import { requireRole, type Profile, type Role } from "@/lib/auth";
 import { addDaysISO, todayISO } from "@/lib/dates";
@@ -38,23 +39,6 @@ export async function runSkillAgent(skillId: string): Promise<AgentActionResult>
   const started = await triggerAgent(db, profile, skillId, "teacher_request", latest ? `${latest.id}:${latest.status}` : "first");
   refresh();
   return started.runId ? { ok: true } : no(started.limited ? "limited" : "failed");
-}
-
-/** يكمل خطوة مستحقة عند فتح صفحة المعلمة (إجابة لم تُعالج، أسرة لم ترد، موعد مراجعة). الخادم يعيد حساب الاستحقاق. */
-export async function continueSkillAgent(skillId: string): Promise<AgentActionResult> {
-  const profile = await gate("teacher");
-  if (blocked(profile)) return profile;
-  if (!z.uuid().safeParse(skillId).success) return no("invalid");
-  try {
-    const db = await createClient();
-    const [plans, runs] = await Promise.all([loadPlans(db, skillId), loadRuns(db, skillId)]);
-    const due = dueTrigger(plans, runs);
-    if (due) await triggerAgent(db, profile, skillId, due.trigger, due.key);
-    refresh();
-    return { ok: true };
-  } catch {
-    return no("failed");
-  }
 }
 
 export async function answerSkillQuestion(input: { skillId: string; runId: string; answer: string; note?: string }): Promise<AgentActionResult> {
@@ -104,19 +88,26 @@ export async function reviseSkillPlan(input: z.input<typeof Revision>): Promise<
 }
 
 /**
- * وضع العرض فقط: يعيد تواريخ هذه المهارة سبعة أيام إلى الوراء ويضيف أسبوع متابعة موسومًا simulated،
- * فيحين موعد المراجعة اليوم ويعمل الوكيل كما في الواقع.
+ * وضع العرض فقط: يحرك الزمن ولا يشغّل الوكيل. الفحص المجدول هو الذي يجد ما حان موعده.
+ * silence: سؤال مضى عليه أربعة أيام. improved/dropped: أسبوع متابعة اصطناعي موسوم simulated.
  */
-export async function advanceDemoWeek(skillId: string, scenario: "improved" | "dropped"): Promise<AgentActionResult> {
+export async function advanceDemoTime(skillId: string, scenario: "improved" | "dropped" | "silence"): Promise<AgentActionResult> {
   if (!skillDemoMode()) return no("off");
   const profile = await gate("teacher");
   if (blocked(profile)) return profile;
-  if (!z.uuid().safeParse(skillId).success || !["improved", "dropped"].includes(scenario)) return no("invalid");
+  if (!z.uuid().safeParse(skillId).success || !["improved", "dropped", "silence"].includes(scenario)) return no("invalid");
   try {
     const db = await createClient();
-    const plan = (await loadPlans(db, skillId)).find(p => p.status === "active"); // RLS: خطة طالبها فقط
-    if (!plan || plan.review_date! <= todayISO()) return no("stale");
     const admin = createAdminClient();
+    if (scenario === "silence") {
+      const question = (await loadRuns(db, skillId)).find(r => r.status === "question"); // RLS: طالبها فقط
+      if (!question) return no("stale");
+      const moved = await admin.from("agent_runs").update({ created_at: new Date(Date.now() - 4 * 86_400_000).toISOString() }).eq("id", question.id).eq("status", "question");
+      refresh();
+      return moved.error ? no("failed") : { ok: true };
+    }
+    const plan = (await loadPlans(db, skillId)).find(p => p.status === "active");
+    if (!plan || plan.review_date! <= todayISO()) return no("stale");
     const old = await admin.from("skill_observations").select("id, observed_on").eq("student_skill_id", skillId);
     if (old.error) return no("failed");
     const started_on = addDaysISO(plan.started_on!, -plan.review_days);
@@ -134,10 +125,22 @@ export async function advanceDemoWeek(skillId: string, scenario: "improved" | "d
     const shifted = await Promise.all((old.data ?? []).map(o => admin.from("skill_observations").update({ observed_on: addDaysISO(o.observed_on, -plan.review_days), simulated: true }).eq("id", o.id)));
     const added = await admin.from("skill_observations").insert(rows);
     if (added.error || shifted.some(r => r.error)) return no("failed");
-    await triggerAgent(db, profile, skillId, "review_due", plan.id);
     refresh();
     return { ok: true };
   } catch {
     return no("failed");
+  }
+}
+
+/** وضع العرض فقط: الفحص اليومي نفسه، محصورًا في طلاب هذه المعلمة. */
+export async function runDemoScan(): Promise<{ ok: true; checked: number; ran: number } | Extract<AgentActionResult, { ok: false }>> {
+  const profile = skillDemoMode() ? await gate("teacher") : no("off");
+  if (blocked(profile)) return profile as Extract<AgentActionResult, { ok: false }>;
+  try {
+    const { checked, ran } = await runScheduledScan(createAdminClient(), { onlyTeacher: profile.id, budgetMs: 55_000 });
+    refresh();
+    return { ok: true, checked, ran };
+  } catch {
+    return { ok: false, code: "failed" };
   }
 }

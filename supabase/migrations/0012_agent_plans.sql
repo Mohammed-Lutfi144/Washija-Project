@@ -7,7 +7,10 @@ create table public.agent_runs (
   student_skill_id uuid not null references public.student_skills(id) on delete restrict,
   -- صاحب الحدث الذي شغّل الوكيل (المعلمة أو الأسرة)
   created_by uuid not null references public.profiles(id) on delete restrict,
-  trigger text not null check (trigger in ('observation', 'teacher_request', 'family_answer', 'no_reply', 'plan_rejected', 'review_due')),
+  trigger text not null check (trigger in ('observation', 'teacher_request', 'family_answer', 'no_reply', 'plan_rejected', 'review_due', 'trial_ended', 'scheduled')),
+  -- ما وجده الفحص المجدول مستحقًا
+  due text check (due in ('family_answer', 'no_reply', 'review_due', 'trial_ended')),
+  check ((trigger = 'scheduled') = (due is not null)),
   -- الحدث نفسه لا يشغّل الوكيل مرتين
   input_key text not null check (char_length(input_key) between 1 and 200),
   status text not null default 'running' check (status in

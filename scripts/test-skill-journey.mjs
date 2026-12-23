@@ -1,5 +1,5 @@
 // رحلة العرض كاملة على نسخة محلية بمقاس الهاتف. الخادم: SKILL_DEMO_MODE=true SKILL_AGENT_MODEL=mock SKILL_AGENT_MOCK_MS=1200
-// npm run test:agent:e2e -- <ar|en> <main|reject|concern> [--shots <مجلد>] [--video <ملف.mp4>] [--wide]
+// npm run test:agent:e2e -- <ar|en> <main|reject|concern|silence> [--shots <مجلد>] [--video <ملف.mp4>] [--wide]
 // تعيد بيانات العرض المحلية إلى البداية أولًا. لا تعيد تحميل أي صفحة: التحديث المباشر جزء من الاختبار.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -95,6 +95,18 @@ try {
   await teacher.getByTestId("gap-card").getByText(t.gap.points(60, "school")).waitFor();
   await shot(teacher, "gap", teacher.getByTestId("gap-card"));
 
+  if (scenario === "silence") {
+    await press(agent, t.teacher.silence);
+    await agent.getByText(t.teacher.dueNote(t.teacher.due.no_reply)).waitFor();
+    await press(agent, t.teacher.scan);
+    await agent.getByTestId("scan-result").getByText(t.teacher.scanned(3, 1)).waitFor();
+    await agent.getByTestId("plan-change").waitFor();
+    const [last] = (await mine("agent_runs")).slice(-1);
+    assert.deepEqual([last.trigger, last.due], ["scheduled", "no_reply"]);
+    log("Journey passed: silence handled by the scheduled check (simulated model)");
+    process.exit(0);
+  }
+
   // 2. الأسرة تجيب من هاتفها دون تحديث يدوي
   await family.getByText(t.family.question).waitFor();
   await film(parent);
@@ -175,14 +187,20 @@ try {
       await agent.getByText(t.status.active).waitFor();
       await see(agent.getByText(t.status.active), 1500);
       await shot(teacher, "trial-active", agent);
-      // 4. تقديم الزمن: المراجعة تعمل وحدها عند حلول موعدها
+      // 4. تقديم الزمن، ثم الفحص المجدول يجد المراجعة المستحقة
       await press(agent, t.teacher.improved);
+      await agent.getByText(t.teacher.dueNote(t.teacher.due.review_due)).waitFor();
+      assert.equal((await mine("agent_runs")).length, 2); // الزمن تقدّم والوكيل لم يعمل بعد
+      await see(agent.getByText(t.teacher.scanHint, { exact: false }), 1500);
+      await shot(teacher, "scheduled-check-due", agent.getByText(t.teacher.scanHint, { exact: false }));
+      await press(agent, t.teacher.scan);
       const outcome = teacher.getByTestId("outcome-card");
       await outcome.getByText(t.gap.of(7, 10)).waitFor();
       await outcome.getByText(t.verdicts.sustain, { exact: true }).waitFor();
       await outcome.getByText(t.simulated).waitFor();
       await see(outcome, 5000);
       await shot(teacher, "result", outcome);
+      await shot(teacher, "scheduled-run-steps", teacher.getByTestId("agent-run"));
       await film(parent);
       await parent.getByTestId("outcome-card").waitFor();
       await see(parent.getByTestId("outcome-card"), 3500);
@@ -191,7 +209,7 @@ try {
       assert.equal(plan.status, "completed");
       assert.equal(plan.outcome.verdict, "sustain");
       const runs = await mine("agent_runs");
-      assert.deepEqual(runs.map(r => r.trigger), ["observation", "family_answer", "review_due"]);
+      assert.deepEqual(runs.map(r => r.trigger), ["observation", "family_answer", "scheduled"]);
       log("run times ms " + JSON.stringify(runs.map(r => r.metrics.total_ms)));
       assert(runs.every(r => !/[ء-ي]/.test(JSON.stringify(r.steps))));
     }

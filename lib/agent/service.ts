@@ -32,27 +32,32 @@ export type PlanRow = {
   started_on: string | null; review_date: string | null; outcome: Outcome | null; completed_at: string | null; created_at: string;
 };
 export type RunStatus = "running" | "question" | "answered" | "drafted" | "no_action" | "handed" | "reviewed" | "closed" | "failed";
+export type DueTrigger = Extract<Trigger, "family_answer" | "no_reply" | "review_due" | "trial_ended">;
 export type RunRow = {
-  id: string; student_skill_id: string; trigger: Trigger; status: RunStatus; source: RunSource | null; reason: string | null;
+  id: string; student_skill_id: string; trigger: Trigger | "scheduled"; due: DueTrigger | null; status: RunStatus; source: RunSource | null; reason: string | null;
   evidence: Measure | null; question: Bi | null; answer: Answer | null; answer_note: string | null;
   steps: Step[]; metrics: Metrics | null; parent_run_id: string | null; created_at: string; started_at: string;
 };
 const PLAN_COLUMNS = "id, student_skill_id, run_id, status, version, environment, change, hypothesis, action, knowledge, baseline, review_days, teacher_approved_by, family_accepted_by, decision_note, started_on, review_date, outcome, completed_at, created_at";
-export const RUN_COLUMNS = "id, student_skill_id, trigger, status, source, reason, evidence, question, answer, answer_note, steps, metrics, parent_run_id, created_at, started_at";
+export const RUN_COLUMNS = "id, student_skill_id, trigger, due, status, source, reason, evidence, question, answer, answer_note, steps, metrics, parent_run_id, created_at, started_at";
+/** ما يكفي dueTrigger، دون أدلة أو نصوص. */
+export const STATE_COLUMNS = { run: "id, trigger, due, status, parent_run_id, created_at, started_at", plan: "id, status, review_date, created_at" };
 
 function must<T>({ data, error }: { data: T; error: { message: string; code?: string } | null }): T {
   if (error) throw new Error("db " + (error.code ?? ""));
   return data;
 }
 const DAY = 86_400_000;
+/** أيام قبول الملاحظات المتأخرة بعد موعد المراجعة. */
+const LATE_DAYS = 7;
 const STALE_MS = 60_000;
 /** تشغيلات لكل مستخدم في الدقيقة، محسوبة من القاعدة فتسري على كل نسخ الخادم. */
 export const MAX_RUNS_PER_MINUTE = 8;
 const within = (iso: string, ms: number) => Date.now() - Date.parse(iso) < ms;
 const isClosed = (p: PlanRow) => p.status === "rejected" || p.status === "completed";
 
-export async function readMeasure(db: SupabaseClient, skillId: string, period: Period): Promise<Measure> {
-  return measure(period, toTotals((must(await db.rpc("skill_totals", { p_skill: skillId, p_from: period.from, p_to: period.to })) ?? []) as TotalsRow[]));
+export async function readMeasure(db: SupabaseClient, skillId: string, period: Period, scheduled = false): Promise<Measure> {
+  return measure(period, toTotals((must(await db.rpc(scheduled ? "skill_totals_scheduled" : "skill_totals", { p_skill: skillId, p_from: period.from, p_to: period.to })) ?? []) as TotalsRow[]));
 }
 export async function loadPlans(db: SupabaseClient, skillId: string): Promise<PlanRow[]> {
   return (must(await db.from("intervention_plans").select(PLAN_COLUMNS).eq("student_skill_id", skillId)
@@ -65,8 +70,8 @@ export async function loadRuns(db: SupabaseClient, skillId: string, limit = 10):
 
 /** أيام المتابعة تبدأ بعد يوم التفعيل، فلا تختلط بقياس ما قبل التجربة. */
 function trialPeriod(p: PlanRow): Period {
-  // ملاحظات متأخرة تُقبل حتى أسبوعين بعد الموعد، فلا تعلق التجربة عند نقص البيانات
-  const limit = addDaysISO(p.review_date!, 14), today = todayISO();
+  // ملاحظات متأخرة تُقبل حتى أسبوع بعد الموعد، فلا تعلق التجربة عند نقص البيانات
+  const limit = addDaysISO(p.review_date!, LATE_DAYS), today = todayISO();
   const late = today < limit ? today : limit;
   return { from: addDaysISO(p.started_on!, 1), to: late > p.review_date! ? late : p.review_date! };
 }
@@ -76,13 +81,18 @@ function currentPeriod(plans: PlanRow[]): { period: Period; trial: PlanRow | nul
   return { trial, completed, period: trial ? trialPeriod(trial) : weekEnding(todayISO(), completed?.review_date ? addDaysISO(completed.review_date, 1) : null) };
 }
 
-/** خطوة لم تكتمل يلتقطها فتح الصفحة: إجابة لم تُعالَج، أو أسرة لم ترد، أو موعد مراجعة. */
-export type Due = { trigger: Trigger; key: string };
+/** خطوة حان موعدها يلتقطها الفحص المجدول: إجابة لم تُعالَج، أو أسرة لم ترد، أو موعد مراجعة، أو تجربة انتهت مدتها دون بيانات كافية. */
+export type Due = { trigger: DueTrigger; key: string };
 export function dueTrigger(plans: PlanRow[], runs: RunRow[]): Due | null {
   if (runs.some(r => r.status === "running" && within(r.started_at, STALE_MS))) return null;
   const open = plans.find(p => !isClosed(p));
-  const done = (key: Trigger, parent?: string) => runs.some(r => r.trigger === key && r.status !== "failed" && r.status !== "running" && (!parent || r.parent_run_id === parent));
-  if (open) return open.status === "active" && open.review_date! <= todayISO() ? { trigger: "review_due", key: `${open.id}:${todayISO()}` } : null;
+  const done = (key: Trigger, parent?: string) => runs.some(r => (r.due ?? r.trigger) === key && r.status !== "failed" && r.status !== "running" && (!parent || r.parent_run_id === parent));
+  if (open) {
+    const today = todayISO();
+    if (open.status !== "active" || open.review_date! > today) return null;
+    if (today <= addDaysISO(open.review_date!, LATE_DAYS)) return { trigger: "review_due", key: `${open.id}:${today}` };
+    return done("trial_ended") && runs.find(r => (r.due ?? r.trigger) === "trial_ended")!.created_at > open.created_at ? null : { trigger: "trial_ended", key: open.id };
+  }
   const q = runs.find(r => r.status === "answered" || r.status === "question");
   if (q?.status === "answered" && !done("family_answer", q.id) && !plans.some(p => p.created_at > q.created_at)) return { trigger: "family_answer", key: q.id };
   if (q?.status === "question" && !within(q.created_at, NO_REPLY_DAYS * DAY)) return { trigger: "no_reply", key: q.id };
@@ -114,7 +124,7 @@ export async function loadTeacherBoard(db: SupabaseClient): Promise<BoardSkill[]
   return (must(skills) as unknown as Omit<BoardSkill, "plans" | "runs">[]).map(s => ({ ...s, runs: allRuns.filter(r => r.student_skill_id === s.id), plans: allPlans.filter(p => p.student_skill_id === s.id) }));
 }
 
-type Actor = { id: string; role: string };
+type Actor = { id: string };
 export type SkillRef = { id: string; skill_key: string; student_id: string; students: { full_name: string; need_type: string } };
 /** RLS هي التي تقرر إن كانت المهارة تخص صاحب الجلسة. */
 export async function authorizeSkill(db: SupabaseClient, skillId: string): Promise<SkillRef | null> {
@@ -128,21 +138,22 @@ export type Started = { runId: string | null; limited?: boolean; execute?: () =>
  * يسجّل التشغيل فورًا ويعيد دالة التنفيذ ليشغّلها المستدعي داخل after().
  * db عميل صاحب الحدث: بيانات الطفل تُقرأ بصلاحياته. admin يكتب سجل الوكيل، ويقرأه لهذه المهارة وحدها بعد التحقق من العلاقة.
  */
-export async function startRun(db: SupabaseClient, admin: SupabaseClient, actor: Actor, skillId: string, trigger: Trigger, eventKey: string, wait = true): Promise<Started> {
+export async function startRun(db: SupabaseClient, admin: SupabaseClient, actor: Actor, skillId: string, trigger: Trigger, eventKey: string, { wait = true, scheduled = false } = {}): Promise<Started> {
   const [skill, recent] = await Promise.all([
     authorizeSkill(db, skillId),
     admin.from("agent_runs").select("id", { count: "exact", head: true }).eq("created_by", actor.id).gte("started_at", new Date(Date.now() - 60_000).toISOString()),
   ]);
   if (!skill) return { runId: null };
   must(recent);
-  if ((recent.count ?? 0) >= MAX_RUNS_PER_MINUTE) return { runId: null, limited: true };
+  // الفحص المجدول محدود بمهلته وبمفتاح لكل حدث، ولا يستهلك حد المعلمة
+  if (!scheduled && (recent.count ?? 0) >= MAX_RUNS_PER_MINUTE) return { runId: null, limited: true };
 
   const now = () => new Date().toISOString();
   // خادم توقف في منتصف تشغيل: يُحرَّر المكان بعد دقيقة
   must(await admin.from("agent_runs").update({ status: "failed", finished_at: now() }).eq("student_skill_id", skillId).eq("status", "running").lt("started_at", new Date(Date.now() - STALE_MS).toISOString()));
 
   const input_key = `${trigger}:${eventKey}`;
-  let run = await admin.from("agent_runs").insert({ student_skill_id: skillId, created_by: actor.id, trigger, input_key }).select("id, started_at").maybeSingle<{ id: string; started_at: string }>();
+  let run = await admin.from("agent_runs").insert({ student_skill_id: skillId, created_by: actor.id, trigger: scheduled ? "scheduled" : trigger, due: scheduled ? trigger : null, input_key }).select("id, started_at").maybeSingle<{ id: string; started_at: string }>();
   if (run.error?.code === "23505") {
     const existing = must(await admin.from("agent_runs").select("id, status").eq("student_skill_id", skillId).eq("input_key", input_key).maybeSingle<{ id: string; status: RunStatus }>());
     if (existing?.status !== "failed") {
@@ -152,7 +163,7 @@ export async function startRun(db: SupabaseClient, admin: SupabaseClient, actor:
         return { runId: busy?.id ?? null, execute: async () => {
           for (let i = 0; i < 30; i++) {
             await new Promise(r => setTimeout(r, 1_000));
-            const next = await startRun(db, admin, actor, skillId, trigger, eventKey, false);
+            const next = await startRun(db, admin, actor, skillId, trigger, eventKey, { wait: false, scheduled });
             if (next.execute) return next.execute();
           }
         } };
@@ -165,17 +176,17 @@ export async function startRun(db: SupabaseClient, admin: SupabaseClient, actor:
   }
   const row = must(run);
   if (!row) return { runId: null };
-  return { runId: row.id, execute: () => execute(db, admin, skill, row.id, trigger) };
+  return { runId: row.id, execute: () => execute(db, admin, skill, row.id, trigger, scheduled) };
 }
 
-async function execute(db: SupabaseClient, admin: SupabaseClient, skill: SkillRef, runId: string, trigger: Trigger) {
+async function execute(db: SupabaseClient, admin: SupabaseClient, skill: SkillRef, runId: string, trigger: Trigger, scheduled: boolean) {
   const update = (values: Record<string, unknown>) => admin.from("agent_runs").update(values).eq("id", runId).eq("status", "running");
   // كتابة الخطوات متسلسلة ولا تؤخر التنفيذ
   let writes: Promise<unknown> = Promise.resolve();
   try {
     const plansNow = loadPlans(admin, skill.id);
     const runsNow = loadRuns(admin, skill.id, 20);
-    const totals = plansNow.then(plans => readMeasure(db, skill.id, currentPeriod(plans).period));
+    const totals = plansNow.then(plans => readMeasure(db, skill.id, currentPeriod(plans).period, scheduled));
     // يُنتظران داخل النواة. نمنع تحذير الرفض غير المعالج إن فشل أحدهما أولًا
     totals.catch(() => {});
     runsNow.catch(() => {});

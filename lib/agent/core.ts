@@ -8,7 +8,7 @@ import {
   type Answer, type Bi, type Change, type PastTrial,
 } from "./rules";
 
-export type Trigger = "observation" | "teacher_request" | "family_answer" | "no_reply" | "plan_rejected" | "review_due";
+export type Trigger = "observation" | "teacher_request" | "family_answer" | "no_reply" | "plan_rejected" | "review_due" | "trial_ended";
 export type StepTool = "read_totals" | "load_memory" | "calculate_gap" | "scan_note" | "search_knowledge" | "ask_model" | "check_output" | "compare_trial" | "decide";
 /** رموز وأعداد فقط. لا أسماء ولا نصوص حرة في السجل. */
 export type Step = { tool: StepTool; data: Record<string, string | number | boolean | null>; ms: number; ok: boolean };
@@ -22,7 +22,7 @@ export type Memory = {
   past: PastTrial[];
 };
 export type WaitReason = "insufficient" | "small_gap" | "open_plan" | "question_pending";
-export type HandReason = "concern" | "no_options" | "rejections" | "model";
+export type HandReason = "concern" | "no_options" | "rejections" | "model" | "trial_ended";
 export type Decision =
   | { kind: "wait"; reason: WaitReason }
   | { kind: "ask"; question: Bi }
@@ -164,9 +164,11 @@ export async function runAgent(trigger: Trigger, deps: Deps): Promise<RunResult>
     return { decision, source, evidence, answer, steps: rec.steps, metrics: rec.metrics };
   };
 
-  if (trigger === "review_due") {
+  if (trigger === "review_due" || trigger === "trial_ended") {
     const plan = memory.openPlan;
     const outcome = plan?.status === "active" ? evaluate(plan.baseline, fresh, plan.environment) : null;
+    // انتهت مهلة الملاحظات المتأخرة ولا بيانات تكفي للحكم: القرار للمعلمة
+    if (!outcome && trigger === "trial_ended" && plan?.status === "active") return finish({ kind: "hand", reason: "trial_ended" }, "rules");
     if (!outcome) return finish({ kind: "wait", reason: "insufficient" }, "rules");
     const other = plan!.environment === "home" ? "school" : "home";
     rec.add("compare_trial", {

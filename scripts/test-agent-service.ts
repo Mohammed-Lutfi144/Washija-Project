@@ -5,6 +5,8 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createClient } from "@supabase/supabase-js";
+import { runScheduledScan } from "../lib/agent/scheduled";
+import { addDaysISO, todayISO } from "../lib/dates";
 import { dueTrigger, loadPlans, loadRuns, MAX_RUNS_PER_MINUTE, skillDemoMode, startRun } from "../lib/agent/service";
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
@@ -48,7 +50,18 @@ async function main() {
   await admin.from("agent_runs").update({ created_at: new Date(Date.now() - 4 * 86_400_000).toISOString() }).eq("id", run.id);
   const due = dueTrigger(await loadPlans(teacher.db, skill), await loadRuns(teacher.db, skill))!;
   assert.equal(due.trigger, "no_reply");
-  await (await start(teacher, due.trigger, due.key)).execute!();
+  // الفحص المجدول بلا جلسة: معلمة موقوفة لا يعمل لطلابها، ثم حالة واحدة مستحقة، ثم لا تكرار
+  await admin.from("profiles").update({ is_active: false }).eq("id", teacher.actor.id);
+  assert.equal((await runScheduledScan(admin, { onlyTeacher: teacher.actor.id })).checked, 0);
+  await admin.from("profiles").update({ is_active: true }).eq("id", teacher.actor.id);
+  const scan = await runScheduledScan(admin, { onlyTeacher: teacher.actor.id });
+  assert.deepEqual([scan.checked, scan.due, scan.ran, scan.left], [3, 1, 1, 0]);
+  assert.equal((await runScheduledScan(admin, { onlyTeacher: teacher.actor.id })).due, 0);
+  assert.equal((await runScheduledScan(admin, { onlyTeacher: otherTeacher.actor.id })).checked, 0);
+  [run] = await loadRuns(teacher.db, skill);
+  assert.deepEqual([run.trigger, run.due, run.status], ["scheduled", "no_reply", "drafted"]);
+  assert.equal(run.evidence!.totals.home.opportunities, 10); // المجاميع مقروءة بلا جلسة
+  assert.equal((await mother.db.rpc("skill_totals_scheduled", { p_skill: skill, p_from: "2020-01-01", p_to: "2030-01-01" })).error?.code, "42501");
   const [plan] = await loadPlans(teacher.db, skill);
   assert.equal(plan.status, "draft");
   assert.notEqual(plan.change, "reduce_noise");
@@ -72,9 +85,24 @@ async function main() {
   }
   assert(limited);
 
+  // تجربة حان موعدها دون ملاحظات: محاولة كل يوم، ثم إحالة واحدة للمعلمة بعد أسبوع
+  const trial = (review: string) => admin.from("intervention_plans").update({
+    status: "active", teacher_approved_at: new Date().toISOString(), family_accepted_at: new Date().toISOString(), started_on: addDaysISO(review, -7), review_date: review,
+  }).eq("id", plan.id);
+  const last = async () => { const [r] = await loadRuns(teacher.db, skill); return [r.trigger, r.due, r.status, r.reason]; };
+  await admin.from("skill_observations").update({ observed_on: addDaysISO(todayISO(), -30) }).eq("student_skill_id", skill);
+  assert.equal((await trial(todayISO())).error, null);
+  assert.equal((await runScheduledScan(admin, { onlyTeacher: teacher.actor.id })).ran, 1);
+  assert.deepEqual(await last(), ["scheduled", "review_due", "no_action", "insufficient"]);
+  assert.equal((await runScheduledScan(admin, { onlyTeacher: teacher.actor.id })).ran, 0);
+  await trial(addDaysISO(todayISO(), -8));
+  assert.equal((await runScheduledScan(admin, { onlyTeacher: teacher.actor.id })).ran, 1);
+  assert.deepEqual(await last(), ["scheduled", "trial_ended", "handed", "trial_ended"]);
+  assert.equal((await runScheduledScan(admin, { onlyTeacher: teacher.actor.id })).due, 0);
+
   process.env.SKILL_DEMO_MODE = "true";
   process.env.VERCEL_ENV = "production";
   assert.equal(skillDemoMode(), false); // أدوات العرض لا تعمل في الإنتاج
-  console.log("Agent service passed: fallback, idempotency, isolation, no-reply, recovery, rate limit");
+  console.log("Agent service passed: fallback, idempotency, isolation, scheduled scan, recovery, rate limit");
 }
 main().then(() => process.exit(0), e => { console.error(e); process.exit(1); });

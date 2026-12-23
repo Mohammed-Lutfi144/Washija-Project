@@ -8,7 +8,7 @@ const env = { school: "المدرسة", home: "البيت" } as Record<Observati
 const pct = (v: D[string]) => (v === null || v === undefined ? "لا قياس" : `${v}%`);
 const changes: Record<Change, string> = { reduce_noise: "خفض صوت التلفاز والأجهزة أثناء اللعب", help_card: "وضع وسيلة طلب المساعدة قريبًا أثناء اللعب", same_activity: "استخدام اللعبة نفسها في المدرسة والبيت" };
 const waits: Record<WaitReason, string> = { insufficient: "نحتاج ملاحظات إضافية", small_gap: "الأداء متقارب، لا حاجة إلى تجربة", open_plan: "توجد خطة مفتوحة", question_pending: "بانتظار إجابة الأسرة" };
-const hands: Record<HandReason, string> = { concern: "ملاحظة تستدعي انتباه المعلمة", no_options: "لا يوجد تغيير آخر مسموح", rejections: "رُفض اقتراحان هذا الأسبوع", model: "الوكيل يطلب حكم المعلمة" };
+const hands: Record<HandReason, string> = { concern: "ملاحظة تستدعي انتباه المعلمة", no_options: "لا يوجد تغيير آخر مسموح", rejections: "رُفض اقتراحان هذا الأسبوع", model: "الوكيل يطلب حكم المعلمة", trial_ended: "انتهت التجربة دون ملاحظات كافية للحكم" };
 const verdicts = { sustain: "التثبيت والمتابعة", review: "تحتاج مراجعة" };
 
 function stepText(tool: StepTool, d: D): { input: string; result: string } {
@@ -45,7 +45,7 @@ export const ar = {
   } as Record<InterventionStatus, string>,
   run: {
     title: "خطوات الوكيل", live: "يعمل الآن", trigger: "المحفّز", decision: "القرار", empty: "لم يعمل الوكيل لهذه المهارة بعد.", history: "تشغيلات سابقة",
-    triggers: { observation: "ملاحظة جديدة", teacher_request: "طلب المعلمة", family_answer: "إجابة الأسرة", no_reply: "لم ترد الأسرة", plan_rejected: "رفض الاقتراح", review_due: "حان موعد المراجعة" } as Record<Trigger, string>,
+    triggers: { observation: "ملاحظة جديدة", teacher_request: "طلب المعلمة", family_answer: "إجابة الأسرة", no_reply: "لم ترد الأسرة", plan_rejected: "رفض الاقتراح", review_due: "حان موعد المراجعة", trial_ended: "انتهت مدة التجربة", scheduled: "فحص مجدول" } as Record<Trigger | "scheduled", string>,
     statuses: { running: "يعمل", question: "بانتظار الأسرة", answered: "أجابت الأسرة", drafted: "بانتظار الموافقة", no_action: "لا إجراء", handed: "أُحيل للمعلمة", reviewed: "اكتملت المراجعة", closed: "أُغلق", failed: "توقف" },
     sources: { gemini: "Gemini", mock: "محاكاة نموذج", fallback: "بديل بالقواعد", rules: "قواعد" },
     tools: { read_totals: "قراءة القياس", load_memory: "استرجاع الذاكرة", calculate_gap: "حساب الفارق", scan_note: "فحص الملاحظات", search_knowledge: "البحث في المعرفة", ask_model: "استشارة النموذج", check_output: "فحص المخرج", compare_trial: "مقارنة التجربة", decide: "اتخاذ القرار" } as Record<StepTool, string>,
@@ -82,7 +82,9 @@ export const ar = {
     attention: "يحتاج انتباهك", students: "الطلاب والمهارات", open: "افتح", runs: "تشغيلات", questions: "أسئلة للأسر", pending: "بانتظارك", runsList: "تشغيلات اليوم", noSkills: "لم تُسند مهارة لأي من طلابك بعد.",
     agent: "وكيل تعميم المهارة", waiting: "وصل السؤال إلى الأسرة. يكمل الوكيل تلقائيًا بعد إجابتها.", analyze: "شغّل الوكيل الآن", reviewed: "راجعت الملاحظة، تابع", working: "الوكيل يعمل…",
     idle: "يعمل الوكيل تلقائيًا بعد كل ملاحظة.", handed: hands, waits,
-    advance: "وضع العرض · تقديم الزمن أسبوعًا", improved: "الأسبوع التالي: يرتفع البيت", dropped: "الأسبوع التالي: تنخفض المدرسة",
+    demo: "وضع العرض", scan: "شغّل الفحص المجدول", scanHint: "يعمل تلقائيًا مرة كل يوم دون فتح أي صفحة.", scanned: (n: number, ran: number) => `فُحصت ${n} مهارات، وعمل الوكيل في ${ran}.`,
+    due: { family_answer: "إجابة بانتظار المتابعة", no_reply: "لم ترد الأسرة منذ ثلاثة أيام", review_due: "حان موعد المراجعة", trial_ended: "انتهت مدة التجربة" }, dueNote: (d: string) => `${d}. يكملها الفحص المجدول القادم.`, silence: "ثلاثة أيام دون رد",
+    advance: "وضع العرض · تقديم الزمن", improved: "الأسبوع التالي: يرتفع البيت", dropped: "الأسبوع التالي: تنخفض المدرسة",
     link: "وكيل تعميم المهارات", linkHint: "التشغيلات والموافقات", record: "سجّل ملاحظة اليوم",
   },
   family: {

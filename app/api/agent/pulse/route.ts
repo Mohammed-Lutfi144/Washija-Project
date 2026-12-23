@@ -25,7 +25,7 @@ export async function GET(request: NextRequest) {
     const run = runs[0] ?? null;
     const q = (question?.data as FamilyQuestion[] | undefined)?.[0];
     // الملاحظة النصية والدليل لا يلزمان النبض
-    const slim = run && { id: run.id, trigger: run.trigger, status: run.status, source: run.source, steps: run.steps, metrics: run.metrics, created_at: run.created_at };
+    const slim = run && { id: run.id, trigger: run.trigger, due: run.due, status: run.status, source: run.source, steps: run.steps, metrics: run.metrics, created_at: run.created_at };
     return NextResponse.json({ v: versionOf(run, plans[0], q), run: slim }, { headers });
   } catch {
     return NextResponse.json({ error: "unavailable" }, { status: 503, headers });

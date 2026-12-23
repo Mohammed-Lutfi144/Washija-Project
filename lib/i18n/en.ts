@@ -10,7 +10,7 @@ const at: Record<ObservationEnvironment, string> = { school: "at school", home: 
 const pct = (v: D[string]) => (v === null || v === undefined ? "not measured" : `${v}%`);
 const changes: Record<Change, string> = { reduce_noise: "Lower the TV and device sound during play", help_card: "Keep a way to ask for help within reach", same_activity: "Use the same game at school and at home" };
 const waits: Record<WaitReason, string> = { insufficient: "More observations needed", small_gap: "School and home are close, no trial needed", open_plan: "A plan is already open", question_pending: "Waiting for the family's answer" };
-const hands: Record<HandReason, string> = { concern: "A note needs the teacher's attention", no_options: "No other allowed change is left", rejections: "Two suggestions were rejected this week", model: "The agent asks for the teacher's judgement" };
+const hands: Record<HandReason, string> = { concern: "A note needs the teacher's attention", no_options: "No other allowed change is left", rejections: "Two suggestions were rejected this week", model: "The agent asks for the teacher's judgement", trial_ended: "The trial ended without enough observations to judge it" };
 const verdicts = { sustain: "Keep going", review: "Needs review" };
 const s = (n: unknown, one: string, many = one + "s") => `${n} ${n === 1 ? one : many}`;
 
@@ -45,7 +45,7 @@ export const en: typeof ar = {
   status: { draft: "Waiting for the teacher", teacher_approved: "Waiting for the family", family_accepted: "Both sides approved", active: "Trial running", rejected: "Rejected", revision_requested: "Family asked for a change", completed: "Completed" },
   run: {
     title: "Agent steps", live: "Working now", trigger: "Trigger", decision: "Decision", empty: "The agent has not run for this skill yet.", history: "Earlier runs",
-    triggers: { observation: "New observation", teacher_request: "Teacher's request", family_answer: "Family's answer", no_reply: "Family did not reply", plan_rejected: "Suggestion rejected", review_due: "Review date reached" },
+    triggers: { observation: "New observation", teacher_request: "Teacher's request", family_answer: "Family's answer", no_reply: "Family did not reply", plan_rejected: "Suggestion rejected", review_due: "Review date reached", trial_ended: "Trial time ended", scheduled: "Scheduled check" },
     statuses: { running: "Running", question: "Waiting for the family", answered: "Family answered", drafted: "Waiting for approval", no_action: "No action", handed: "Handed to the teacher", reviewed: "Review done", closed: "Closed", failed: "Stopped" },
     sources: { gemini: "Gemini", mock: "Simulated model", fallback: "Rule-based fallback", rules: "Rules" },
     tools: { read_totals: "Read measurements", load_memory: "Recall memory", calculate_gap: "Calculate the gap", scan_note: "Scan notes", search_knowledge: "Search knowledge", ask_model: "Consult the model", check_output: "Check the output", compare_trial: "Compare the trial", decide: "Decide" },
@@ -82,7 +82,9 @@ export const en: typeof ar = {
     attention: "Needs your attention", students: "Students and skills", open: "Open", runs: "Runs", questions: "Family questions", pending: "Waiting for you", runsList: "Today's runs", noSkills: "None of your students has an assigned skill yet.",
     agent: "Skill generalization agent", waiting: "The question is with the family. The agent continues by itself after they answer.", analyze: "Run the agent now", reviewed: "I reviewed the note, continue", working: "The agent is working…",
     idle: "The agent runs by itself after every observation.", handed: hands, waits,
-    advance: "Demo mode · move one week ahead", improved: "Next week: home improves", dropped: "Next week: school drops",
+    demo: "Demo mode", scan: "Run the scheduled check", scanHint: "It runs by itself once a day, with no page open.", scanned: (n, ran) => `${s(n, "skill")} checked, the agent ran for ${ran}.`,
+    due: { family_answer: "An answer is waiting", no_reply: "No reply from the family for three days", review_due: "Review date reached", trial_ended: "Trial time ended" }, dueNote: d => `${d}. The next scheduled check will handle it.`, silence: "Three days without a reply",
+    advance: "Demo mode · move time ahead", improved: "Next week: home improves", dropped: "Next week: school drops",
     link: "Skill generalization agent", linkHint: "Runs and approvals", record: "Record today's observation",
   },
   family: {

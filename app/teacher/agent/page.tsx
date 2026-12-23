@@ -4,14 +4,14 @@ import { notFound } from "next/navigation";
 import { UserRound } from "lucide-react";
 import { BackLink } from "@/components/back-link";
 import { LangToggle } from "@/components/lang";
-import { ContinueAgent, KeepFresh } from "@/components/skills/agent-controls";
+import { DemoScan, KeepFresh } from "@/components/skills/agent-controls";
 import { PlanReview, slimRun } from "@/components/skills/agent-section";
 import { RunTimeline } from "@/components/skills/run-timeline";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardTitle } from "@/components/ui/card";
 import type { HandReason } from "@/lib/agent/core";
 import { skillAgentEnabled } from "@/lib/agent/enabled";
-import { dueTrigger, loadTeacherBoard, type RunStatus } from "@/lib/agent/service";
+import { dueTrigger, loadTeacherBoard, skillDemoMode, type RunStatus } from "@/lib/agent/service";
 import { requireRole } from "@/lib/auth";
 import { todayISO } from "@/lib/dates";
 import { dict, formatDay, formatTime, nameIn } from "@/lib/i18n";
@@ -34,12 +34,11 @@ export default async function AgentBoard() {
   const skills = board.map(s => ({ ...s, name: nameIn(s.student.full_name, lang), latest: s.runs[0], due: dueTrigger(s.plans, s.runs), open: s.plans.find(p => ["draft", "family_accepted", "revision_requested"].includes(p.status)) }));
   const runs = skills.flatMap(s => s.runs.filter(r => todayISO(new Date(r.created_at)) === today).map(r => ({ r, s }))).sort((a, b) => b.r.created_at.localeCompare(a.r.created_at));
   const inbox = skills.filter(s => s.open);
-  const attention = skills.filter(s => s.latest?.status === "handed" && !s.plans.some(p => !["rejected", "completed"].includes(p.status)));
+  const attention = skills.filter(s => s.latest?.status === "handed" && (s.latest.reason === "trial_ended" || !s.plans.some(p => !["rejected", "completed"].includes(p.status))));
   const stats = [[t.teacher.runs, runs.length], [t.teacher.questions, skills.filter(s => s.runs.some(r => r.status === "question")).length], [t.teacher.pending, inbox.length + attention.length]] as const;
   return (
     <div>
       <KeepFresh />
-      {skills.filter(s => s.due).map(s => <ContinueAgent key={s.id} skillId={s.id} due={s.due!.trigger + s.due!.key} />)}
       <BackLink href="/teacher">{t.back}</BackLink>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0"><p className="text-sm text-muted">{formatDay(today, lang)}</p><h1 className="text-2xl font-bold">{t.teacher.title}</h1></div>
@@ -48,6 +47,8 @@ export default async function AgentBoard() {
       <dl className="mt-5 grid grid-cols-3 gap-2 sm:gap-3">
         {stats.map(([label, n]) => <div key={label} className="flex flex-col-reverse justify-end rounded-2xl border border-border bg-surface p-3 sm:p-4"><dt className="text-xs text-muted sm:text-sm">{label}</dt><dd className="text-2xl font-bold tabular-nums">{n}</dd></div>)}
       </dl>
+
+      {skillDemoMode() && <div className="mt-4"><DemoScan lang={lang} /></div>}
 
       <div className="mt-6 grid items-start gap-6 lg:grid-cols-2">
         <div className="min-w-0 space-y-6">
@@ -76,7 +77,7 @@ export default async function AgentBoard() {
               {skills.map(s => (
                 <li key={s.id}><Link href={`/teacher/agent/${s.student_id}`} className="flex items-center gap-3 rounded-2xl border border-border bg-surface p-4 hover:border-primary/40">
                   <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary-soft text-primary"><UserRound className="h-5 w-5" aria-hidden /></span>
-                  <span className="min-w-0 flex-1"><span className="block font-semibold">{s.name}</span><span className="block text-sm text-muted">{t.skill?.[s.skill_key]?.name ?? s.name_ar}</span></span>
+                  <span className="min-w-0 flex-1"><span className="block font-semibold">{s.name}</span><span className="block text-sm text-muted">{t.skill?.[s.skill_key]?.name ?? s.name_ar}</span>{s.due && <span className="block text-sm text-sky-ink">{t.teacher.due[s.due.trigger]}</span>}</span>
                   <span className="text-sm text-primary">{t.teacher.open}</span>
                 </Link></li>
               ))}
@@ -93,7 +94,7 @@ export default async function AgentBoard() {
               <details key={r.id} className="rounded-2xl border border-border bg-surface">
                 <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1 p-4">
                   <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${DOT[r.status]}`} aria-hidden />
-                  <span className="min-w-0 flex-1"><span className="block text-sm text-muted">{formatTime(r.created_at, lang)} · {s.name} · {t.run.triggers[r.trigger]}</span><span className="block font-medium">{last?.tool === "decide" ? t.run.stepText("decide", last.data).result : t.run.statuses[r.status]}</span></span>
+                  <span className="min-w-0 flex-1"><span className="block text-sm text-muted">{formatTime(r.created_at, lang)} · {s.name} · {t.run.triggers[r.trigger]}{r.due && ` · ${t.run.triggers[r.due]}`}</span><span className="block font-medium">{last?.tool === "decide" ? t.run.stepText("decide", last.data).result : t.run.statuses[r.status]}</span></span>
                   <Badge>{t.run.statuses[r.status]}</Badge>
                 </summary>
                 <div className="border-t border-border p-4"><RunTimeline run={slimRun(r)} lang={lang} /></div>

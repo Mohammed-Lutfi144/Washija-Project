@@ -11,7 +11,7 @@ import type { RunRow, RunStatus } from "@/lib/agent/service";
 import { dict, formatTime, type Lang } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
-export type SlimRun = Pick<RunRow, "id" | "trigger" | "status" | "source" | "steps" | "metrics" | "created_at">;
+export type SlimRun = Pick<RunRow, "id" | "trigger" | "due" | "status" | "source" | "steps" | "metrics" | "created_at">;
 const ICON: Record<StepTool, LucideIcon> = {
   read_totals: Database, load_memory: History, calculate_gap: Calculator, scan_note: MessageSquareText, search_knowledge: BookOpen,
   ask_model: Sparkles, check_output: ShieldCheck, compare_trial: GitCompareArrows, decide: CircleHelp,
@@ -26,7 +26,7 @@ export function RunTimeline({ run, lang, animated = false }: { run: SlimRun; lan
   return (
     <div data-testid="run-timeline" data-status={run.status} data-source={run.source ?? ""}>
       <div className="flex flex-wrap items-center gap-2 text-sm">
-        <span className="me-auto"><span className="text-muted">{t.trigger}: </span><b className="font-semibold">{t.triggers[run.trigger]}</b> <span className="text-muted">· {formatTime(run.created_at, lang)}</span></span>
+        <span className="me-auto"><span className="text-muted">{t.trigger}: </span><b className="font-semibold">{t.triggers[run.trigger]}{run.due && ` · ${t.triggers[run.due]}`}</b> <span className="text-muted">· {formatTime(run.created_at, lang)}</span></span>
         <Badge tone={RUN_TONE[run.status]}>{t.statuses[run.status]}</Badge>
         {run.source && <Badge tone={run.source === "gemini" ? "lavender" : run.source === "rules" ? "neutral" : "warning"}>{t.sources[run.source]}</Badge>}
       </div>

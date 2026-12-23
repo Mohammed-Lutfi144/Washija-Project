@@ -1,4 +1,4 @@
-import { ContinueAgent, DemoAdvance, FamilyPlanControls, QuestionForm, RunAgentButton, TeacherPlanControls } from "@/components/skills/agent-controls";
+import { DemoAdvance, DemoScan, FamilyPlanControls, QuestionForm, RunAgentButton, TeacherPlanControls } from "@/components/skills/agent-controls";
 import { gapText, OutcomeCard } from "@/components/skills/gap-card";
 import { AgentPulse, RunTimeline, type SlimRun } from "@/components/skills/run-timeline";
 import { Badge } from "@/components/ui/badge";
@@ -9,7 +9,7 @@ import type { HandReason } from "@/lib/agent/core";
 import type { Answer } from "@/lib/agent/rules";
 import { dict, formatDay, type Dict, type Lang } from "@/lib/i18n";
 
-export const slimRun = ({ id, trigger, status, source, steps, metrics, created_at }: RunRow): SlimRun => ({ id, trigger, status, source, steps, metrics, created_at });
+export const slimRun = ({ id, trigger, due, status, source, steps, metrics, created_at }: RunRow): SlimRun => ({ id, trigger, due, status, source, steps, metrics, created_at });
 
 export function PlanBody({ plan, lang }: { plan: PlanRow; lang: Lang }) {
   const t = dict(lang);
@@ -56,21 +56,23 @@ export function TeacherAgent({ skillId, state, lang }: { skillId: string; state:
   const t = dict(lang);
   const latest = runs[0] ?? null;
   const question = plan ? undefined : runs.find(r => r.status === "question");
-  const handed = !plan && latest?.status === "handed" ? latest : null;
+  const handed = latest?.status === "handed" && (!plan || latest.reason === "trial_ended") ? latest : null;
+  const demo = skillDemoMode();
   const running = latest?.status === "running";
   return (
     <>
-      {due && <ContinueAgent skillId={skillId} due={due.trigger + due.key} />}
       {completed?.outcome && !plan && <OutcomeCard outcome={completed.outcome} lang={lang} />}
       <Card className="space-y-4" data-testid="teacher-agent">
         <div className="flex flex-wrap items-center gap-2">
           <CardTitle className="me-auto">{t.teacher.agent}</CardTitle>
           {plan && <Badge tone={plan.status === "active" ? "success" : "primary"}>{t.status[plan.status]}</Badge>}
         </div>
+        {due && !running && <p role="status" className="rounded-xl bg-sky-soft p-3 text-sm text-sky-ink">{t.teacher.dueNote(t.teacher.due[due.trigger])}</p>}
+        {plan && handed && <p className="rounded-xl bg-warning-soft p-3 text-warning-ink"><b>{t.teacher.attention}: </b>{t.teacher.handed.trial_ended}</p>}
         {plan ? (
           <>
             <PlanReview plan={plan} run={runs.find(r => r.id === plan.run_id)} skillId={skillId} lang={lang} />
-            {plan.status === "active" && skillDemoMode() && <DemoAdvance skillId={skillId} lang={lang} />}
+            {plan.status === "active" && demo && !due && <DemoAdvance skillId={skillId} lang={lang} kind="trial" />}
           </>
         ) : handed ? (
           <>
@@ -79,10 +81,11 @@ export function TeacherAgent({ skillId, state, lang }: { skillId: string; state:
             <RunAgentButton skillId={skillId} lang={lang} reviewed={handed.reason === "concern"} />
           </>
         ) : question ? (
-          <><Evidence run={question} t={t} lang={lang} /><p className="text-muted">{t.teacher.waiting}</p></>
+          <><Evidence run={question} t={t} lang={lang} /><p className="text-muted">{t.teacher.waiting}</p>{demo && !due && <DemoAdvance skillId={skillId} lang={lang} kind="silence" />}</>
         ) : !running && (
           <><p className="text-muted">{t.teacher.idle}</p><RunAgentButton skillId={skillId} lang={lang} /></>
         )}
+        {demo && <DemoScan lang={lang} />}
       </Card>
       <Card id="agent-run" className="scroll-mt-20 space-y-4" data-testid="agent-run">
         <CardTitle>{t.run.title}</CardTitle>

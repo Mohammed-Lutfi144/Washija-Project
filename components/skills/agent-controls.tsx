@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { FastForward, LoaderCircle } from "lucide-react";
+import { CalendarClock, FastForward, LoaderCircle } from "lucide-react";
 import {
-  advanceDemoWeek, answerSkillQuestion, continueSkillAgent, decideSkillPlan, reviseSkillPlan, runSkillAgent, type AgentActionResult,
+  advanceDemoTime, answerSkillQuestion, decideSkillPlan, reviseSkillPlan, runDemoScan, runSkillAgent, type AgentActionResult,
 } from "@/app/actions/skill-agent";
 import { Button, type ButtonVariant } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/input";
@@ -34,18 +34,6 @@ function useAction(lang: Lang) {
 
 function Act({ pending, onClick, variant, children }: { pending: boolean; onClick: () => void; variant?: ButtonVariant; children: React.ReactNode }) {
   return <Button variant={variant} disabled={pending} onClick={onClick} className="h-auto min-h-12 py-2">{children}</Button>;
-}
-
-/** خطوة مستحقة لم يشغّلها حدث: تبدأ مرة واحدة عند فتح الصفحة. */
-export function ContinueAgent({ skillId, due }: { skillId: string; due: string }) {
-  const started = useRef("");
-  const router = useRouter();
-  useEffect(() => {
-    if (started.current === due) return;
-    started.current = due;
-    continueSkillAgent(skillId).then(() => router.refresh(), () => {});
-  }, [skillId, due, router]);
-  return null;
 }
 
 /** يحدّث قائمة اليوم ما دامت الصفحة ظاهرة. */
@@ -188,7 +176,7 @@ export function FamilyPlanControls({ skillId, plan, lang, active = false }: { sk
 }
 
 /** تقديم الزمن: يظهر في وضع العرض فقط، والخادم يرفضه خارجه. */
-export function DemoAdvance({ skillId, lang }: { skillId: string; lang: Lang }) {
+export function DemoAdvance({ skillId, lang, kind }: { skillId: string; lang: Lang; kind: "trial" | "silence" }) {
   const { run, pending, notice } = useAction(lang);
   const t = dict(lang).teacher;
   return (
@@ -196,9 +184,33 @@ export function DemoAdvance({ skillId, lang }: { skillId: string; lang: Lang }) 
       <p className="flex items-center gap-2 text-sm text-warning-ink"><FastForward className="h-4 w-4 rtl:rotate-180" aria-hidden />{t.advance}</p>
       {notice}
       <div className="flex flex-wrap gap-2">
-        <Act pending={pending} variant="secondary" onClick={() => run(() => advanceDemoWeek(skillId, "improved"))}>{t.improved}</Act>
-        <Act pending={pending} variant="secondary" onClick={() => run(() => advanceDemoWeek(skillId, "dropped"))}>{t.dropped}</Act>
+        {(kind === "silence" ? ["silence"] as const : ["improved", "dropped"] as const).map(what => (
+          <Act key={what} pending={pending} variant="secondary" onClick={() => run(() => advanceDemoTime(skillId, what))}>{t[what]}</Act>
+        ))}
       </div>
+    </div>
+  );
+}
+
+/** يشغّل الفحص اليومي نفسه أمام الجمهور، محصورًا في طلاب المعلمة. وضع العرض فقط. */
+export function DemoScan({ lang }: { lang: Lang }) {
+  const [pending, start] = useTransition();
+  const [text, setText] = useState<string | null>(null);
+  const t = dict(lang);
+  return (
+    <div className="space-y-2 rounded-xl border border-dashed border-warning p-3">
+      <p className="text-sm text-warning-ink">{t.teacher.demo} · {t.teacher.scanHint}</p>
+      <Button variant="secondary" disabled={pending} aria-busy={pending} className="h-auto min-h-12 py-2" onClick={() => start(async () => {
+        try {
+          const res = await runDemoScan();
+          setText(res.ok ? t.teacher.scanned(res.checked, res.ran) : t.messages[res.code]);
+        } catch {
+          setText(t.messages.network);
+        }
+      })}>
+        {pending ? <LoaderCircle className="h-5 w-5 animate-spin" aria-hidden /> : <CalendarClock className="h-5 w-5" aria-hidden />}{t.teacher.scan}
+      </Button>
+      {text && <p role="status" data-testid="scan-result" className="text-sm">{text}</p>}
     </div>
   );
 }
