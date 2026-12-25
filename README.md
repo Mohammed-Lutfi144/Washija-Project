@@ -34,7 +34,7 @@ Checks that need no keys: `npm run test:rls` (292 database access checks) and `n
 
 **Read more:** [summary report](docs/submission/agent-summary-report.md) · [architecture](docs/submission/architecture.md) · [test results](docs/agent/EVAL-RESULTS.md) · [all submission material](docs/submission/kit/README.md)
 
-**Team Internationals:** Mohammed Basif (team lead and developer), Ali Hassaan (idea owner and developer), Abdullah Bin Kuhail (tester)
+**Team Internationals:** Mohammed Basif (team lead and developer), Ali Hassaan (idea owner and developer)
 
 The rest of this file is in Arabic and describes the whole platform.
 
@@ -318,9 +318,8 @@ npm start
 **فريق Internationals** · هاكاثون شِراع 2026
 |الرقم | اسم العضو | الدور | 
 |---|---|---|
-|1| محمد لطفي باسيف |قائد ومساعد مطور|
+|1| محمد لطفي باسيف |قائد الفريق ومطور|
 |2| علي محمد حسان |صاحب فكرة و مطور|
-|3|عبدالله فائز بن كحيّل | Tester |
 
 ---
 

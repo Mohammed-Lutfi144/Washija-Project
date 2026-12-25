@@ -151,12 +151,11 @@ Our next step is not more features. First, a special education teacher will revi
 **On the slide**
 - Mohammed Basif, team lead and developer
 - Ali Hassaan, idea owner and developer
-- Abdullah Bin Kuhail, tester
 
-**Visual:** three photos, if the team wants to use them
+**Visual:** two photos, if the team wants to use them
 
 **Speaker notes**
-We are three people. Mohammed Basif leads the team and develops the product. Ali Hassaan had the idea and develops it with him. Abdullah Bin Kuhail tests it. Washijah began as a platform that connects teachers and families through a daily report and a home activity. The agent is the next step on that platform. So it already has a place to live, with accounts, roles and an Android app that opens the same site.
+We are two people. Mohammed Basif leads the team and develops the product. Ali Hassaan had the idea and develops it with him. Washijah began as a platform that connects teachers and families through a daily report and a home activity. The agent is the next step on that platform. So it already has a place to live, with accounts, roles and an Android app that opens the same site.
 
 ---
 

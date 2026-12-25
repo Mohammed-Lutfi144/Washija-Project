@@ -1,6 +1,6 @@
 # Voice-over script
 
-Length: **2:54**. 378 spoken words, about 145 words a minute with short pauses. If you speak more slowly, hold the last frame of the scene. You have up to 3:00.
+Length: **2:54**. 377 spoken words, about 145 words a minute with short pauses. If you speak more slowly, hold the last frame of the scene. You have up to 3:00.
 
 Clip times come from `recordings/TIMESTAMPS.md`. All paths start from the `kit/` folder. Every number is in `facts/METRICS.md`.
 
@@ -20,7 +20,7 @@ Clip times come from `recordings/TIMESTAMPS.md`. All paths start from the `kit/`
 | 1:47 to 2:00 | Result | `recordings/en-scheduled-check.mp4` 0:14.9 to 0:22.8. Clip 8 s: hold the last frame | In this story, home goes from thirty to seventy percent. These numbers are simulated. The agent suggests keeping the change. It also says that other things may have helped. | Simulated data |
 | 2:00 to 2:20 | Safety and approval | `diagrams/guardrails.png` | We work with children, so safety comes first. Families see only their own child. The child's registered name is removed from notes before the AI reads them. If a note shows serious concern, the agent stops and tells the teacher. It never gives a diagnosis. | People decide. The agent never starts a trial. |
 | 2:20 to 2:39 | What we tested | `facts/METRICS.md` (make a card with the numbers) | We wrote twenty-five test scenarios and ran them with real Gemini. All of them passed. The full journey also worked five times in a row on the live site. The data was fictional. We have not tested in a real school yet. | 25 of 25 scenarios · 5 of 5 live journeys · Fictional data |
-| 2:39 to 2:54 | Next step and team | `recordings/en-desktop-journey.mp4` 2:11.9 to 2:21.4. Clip 10 s: hold the last frame | Next, we want a special education teacher to review our rules. Then, a small pilot with one school. We are Mohammed, Ali and Abdullah, the Internationals team. The demo is open. Please try it. | washijah.vercel.app/demo |
+| 2:39 to 2:54 | Next step and team | `recordings/en-desktop-journey.mp4` 2:11.9 to 2:21.4. Clip 10 s: hold the last frame | Next, we want a special education teacher to review our rules. Then, a small pilot with one school. We are Mohammed and Ali, the Internationals team. The demo is open. Please try it. | washijah.vercel.app/demo |
 
 ## Notes
 
@@ -57,4 +57,4 @@ We work with children, so safety comes first. Families see only their own child.
 
 We wrote twenty-five test scenarios and ran them with real Gemini. All of them passed. The full journey also worked five times in a row on the live site. The data was fictional. We have not tested in a real school yet.
 
-Next, we want a special education teacher to review our rules. Then, a small pilot with one school. We are Mohammed, Ali and Abdullah, the Internationals team. The demo is open. Please try it.
+Next, we want a special education teacher to review our rules. Then, a small pilot with one school. We are Mohammed and Ali, the Internationals team. The demo is open. Please try it.

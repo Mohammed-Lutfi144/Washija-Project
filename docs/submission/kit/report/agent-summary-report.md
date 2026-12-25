@@ -84,4 +84,3 @@ One Next.js app on Vercel serves the web and the Android app. Supabase holds the
 
 - **Mohammed Basif**, team lead and developer
 - **Ali Hassaan**, idea owner and developer
-- **Abdullah Bin Kuhail**, tester
